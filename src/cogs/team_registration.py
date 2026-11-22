@@ -36,23 +36,33 @@ from src.validation import format_handicap, parse_handicap
 
 
 def build_roster_embed(registrations):
-    """Public roster embed: Golf+ usernames only, one per line.
+    """Public roster embed: Golf+ usernames with handicaps, one per line.
 
     A member without a Golf+ username shows under their Discord
     display name instead, so nobody who registered is missing from
-    the list. Sorted by the name shown.
+    the list. A member without a handicap yet shows just their name.
+    Sorted by the name shown.
     """
-    names = sorted(
-        (r["golfplus_username"] or r["display_name"] for r in registrations),
-        key=str.lower,
+    shown = sorted(
+        (
+            (r["golfplus_username"] or r["display_name"], r["handicap"])
+            for r in registrations
+        ),
+        key=lambda pair: pair[0].lower(),
     )
+    lines = [
+        f"{name} ({format_handicap(handicap)})"
+        if handicap is not None
+        else name
+        for name, handicap in shown
+    ]
     embed = discord.Embed(
-        title=f"Team League roster — {len(names)} registered",
+        title=f"Team League roster — {len(lines)} registered",
         colour=discord.Colour.green(),
     )
     embed.description = (
-        "\n".join(names)
-        if names
+        "\n".join(lines)
+        if lines
         else "Nobody has registered for the team league yet."
     )
     return embed
@@ -542,7 +552,7 @@ class TeamRegistrationCog(commands.Cog):
 
     @app_commands.command(
         name="post-roster",
-        description="Post the public team roster — Golf+ usernames only — in this channel (admin only).",
+        description="Post the public team roster — Golf+ usernames with handicaps — in this channel (admin only).",
     )
     @app_commands.guild_only()
     async def post_roster(

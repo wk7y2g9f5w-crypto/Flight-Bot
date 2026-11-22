@@ -73,9 +73,9 @@ section below.
   still leaves them on the roster. Tapping it again later just opens
   the form to update — it never wipes what they already entered.
 - **`/post-roster`** — admins only. Posts the public team roster in
-  the channel where you run it: just Golf+ usernames, one per line,
-  with the total count — no playing times, no handicaps — so every
-  member can see who's signed up. It updates itself whenever someone
+  the channel where you run it: Golf+ usernames with their handicap in
+  parentheses, one per line, with the total count — no playing times —
+  so every member can see who's signed up. It updates itself whenever someone
   registers or unregisters, and you can post as many copies as you
   want — run it in another channel for another live copy. Running it
   again in the same channel replaces that channel's copy. If a posted

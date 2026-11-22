@@ -19,7 +19,8 @@ def db_path():
         yield os.path.join(tmp, "test.db")
 
 
-def register(db_path, discord_id, display_name, golfplus_username=""):
+def register(db_path, discord_id, display_name, golfplus_username="",
+             handicap=12.0):
     run(
         db.upsert_team_registration(
             db_path,
@@ -27,7 +28,7 @@ def register(db_path, discord_id, display_name, golfplus_username=""):
             display_name=display_name,
             golfplus_username=golfplus_username,
             available_time="Evenings",
-            handicap=12.0,
+            handicap=handicap,
         )
     )
 
@@ -61,7 +62,7 @@ def test_roster_posts_round_trip(db_path):
 # --- embed ---
 
 
-def test_build_roster_embed_usernames_only(db_path):
+def test_build_roster_embed_usernames_with_handicaps(db_path):
     run(db.init_db(db_path))
     register(db_path, 1, "Amy", "Alumec")
     register(db_path, 2, "Ben", "BeTheNumba")
@@ -69,12 +70,31 @@ def test_build_roster_embed_usernames_only(db_path):
         run(db.list_team_registrations(db_path))
     )
     assert embed.title == "Team League roster — 2 registered"
-    assert embed.description == "Alumec\nBeTheNumba"
-    # No playing times, no handicaps, no display names leak in.
+    assert embed.description == "Alumec (12)\nBeTheNumba (12)"
+    # No playing times, no display names leak in.
     assert "Evenings" not in embed.description
-    assert "12" not in embed.description
     assert "Amy" not in embed.description
     assert "Ben" not in embed.description
+
+
+def test_build_roster_embed_plus_handicap_in_parentheses(db_path):
+    run(db.init_db(db_path))
+    register(db_path, 1, "Amy", "Alumec", handicap=-7.0)
+    register(db_path, 2, "Ben", "BeTheNumba", handicap=0)
+    register(db_path, 3, "Cam", "Cee", handicap=12.5)
+    embed = team_cog.build_roster_embed(
+        run(db.list_team_registrations(db_path))
+    )
+    assert embed.description == "Alumec (+7)\nBeTheNumba (0)\nCee (12.5)"
+
+
+def test_build_roster_embed_no_handicap_shows_bare_name(db_path):
+    run(db.init_db(db_path))
+    register(db_path, 1, "Amy", "Alumec", handicap=None)
+    embed = team_cog.build_roster_embed(
+        run(db.list_team_registrations(db_path))
+    )
+    assert embed.description == "Alumec"
 
 
 def test_build_roster_embed_sorts_by_shown_name(db_path):
@@ -84,7 +104,7 @@ def test_build_roster_embed_sorts_by_shown_name(db_path):
     embed = team_cog.build_roster_embed(
         run(db.list_team_registrations(db_path))
     )
-    assert embed.description == "apple\nZed"
+    assert embed.description == "apple (12)\nZed (12)"
 
 
 def test_build_roster_embed_falls_back_to_display_name(db_path):
@@ -93,7 +113,7 @@ def test_build_roster_embed_falls_back_to_display_name(db_path):
     embed = team_cog.build_roster_embed(
         run(db.list_team_registrations(db_path))
     )
-    assert embed.description == "Amy"
+    assert embed.description == "Amy (12)"
 
 
 def test_build_roster_embed_empty(db_path):
@@ -207,7 +227,7 @@ def test_post_roster_posts_for_admin_and_records(db_path, monkeypatch):
     assert len(interaction.channel.sent) == 1
     posted = interaction.channel.sent[0]
     assert posted["embed"].title == "Team League roster — 1 registered"
-    assert posted["embed"].description == "Alumec"
+    assert posted["embed"].description == "Alumec (12)"
     assert run(db.list_roster_posts(db_path, 999)) == [(777, 1000)]
     assert interaction.response.sent == [
         (
@@ -285,8 +305,8 @@ def test_post_roster_allows_multiple_channels(db_path, monkeypatch):
     ]
     assert first.channel.messages[1000].deleted is False
     assert second.channel.messages[1000].deleted is False
-    assert first.channel.sent[0]["embed"].description == "Alumec"
-    assert second.channel.sent[0]["embed"].description == "Alumec"
+    assert first.channel.sent[0]["embed"].description == "Alumec (12)"
+    assert second.channel.sent[0]["embed"].description == "Alumec (12)"
 
 
 # --- live updating ---
@@ -318,7 +338,7 @@ def test_refresh_edits_posted_roster_on_register(db_path, monkeypatch):
     assert len(message.edits) == 1
     embed = message.edits[0]["embed"]
     assert embed.title == "Team League roster — 2 registered"
-    assert embed.description == "Alumec\nBeTheNumba"
+    assert embed.description == "Alumec (12)\nBeTheNumba (12)"
 
 
 def test_refresh_on_unregister_removes_player(db_path, monkeypatch):
@@ -343,7 +363,7 @@ def test_refresh_on_unregister_removes_player(db_path, monkeypatch):
     assert len(message.edits) == 1
     embed = message.edits[0]["embed"]
     assert embed.title == "Team League roster — 1 registered"
-    assert embed.description == "BeTheNumba"
+    assert embed.description == "BeTheNumba (12)"
 
 
 def test_refresh_drops_dead_post(db_path, monkeypatch):
