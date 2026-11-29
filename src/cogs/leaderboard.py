@@ -254,6 +254,12 @@ class LeaderboardCog(commands.Cog):
         # Without this the command dies with "application did not
         # respond" even when the post itself would have worked.
         await interaction.response.defer(ephemeral=True)
+        log.info(
+            "post-leaderboard: guild=%s channel=%s user=%s",
+            interaction.guild_id,
+            interaction.channel.id,  # type: ignore[union-attr]
+            interaction.user.id,
+        )
         try:
             standings = await fetch_standings()
             png, render_hash = render_graphic(standings)
@@ -268,33 +274,54 @@ class LeaderboardCog(commands.Cog):
 
         channel = interaction.channel
 
-        # One live copy per channel: drop this channel's old post first.
-        for guild_id, channel_id, message_id, _ in (
-            await db.list_leaderboard_posts(self.bot.db_path)
-        ):
-            if channel_id != channel.id:
-                continue
+        try:
+            # One live copy per channel: drop this channel's old post first.
+            for guild_id, channel_id, message_id, _ in (
+                await db.list_leaderboard_posts(self.bot.db_path)
+            ):
+                if channel_id != channel.id:
+                    continue
+                try:
+                    old = await channel.fetch_message(message_id)
+                    await old.delete()
+                except Exception:
+                    pass
+                await db.remove_leaderboard_post(
+                    self.bot.db_path,
+                    guild_id=guild_id,
+                    channel_id=channel_id,
+                    message_id=message_id,
+                )
+
+            message = await channel.send(
+                content=POST_CONTENT, file=_leaderboard_file(png)
+            )
+            await db.add_leaderboard_post(
+                self.bot.db_path,
+                guild_id=interaction.guild_id,
+                channel_id=channel.id,
+                message_id=message.id,
+                render_hash=render_hash,
+            )
+        except Exception:
+            # Anything failing after the defer used to leave the
+            # interaction stuck on "thinking" forever. Answer with an
+            # error instead, so the user can just run it again.
+            log.exception("post-leaderboard: failed after defer")
             try:
-                old = await channel.fetch_message(message_id)
-                await old.delete()
+                await interaction.followup.send(
+                    "Something went wrong while posting the leaderboard "
+                    "-- try again, and check the channel in case a copy "
+                    "already went up.",
+                    ephemeral=True,
+                )
             except Exception:
                 pass
-            await db.remove_leaderboard_post(
-                self.bot.db_path,
-                guild_id=guild_id,
-                channel_id=channel_id,
-                message_id=message_id,
-            )
-
-        message = await channel.send(
-            content=POST_CONTENT, file=_leaderboard_file(png)
-        )
-        await db.add_leaderboard_post(
-            self.bot.db_path,
-            guild_id=interaction.guild_id,
-            channel_id=channel.id,
-            message_id=message.id,
-            render_hash=render_hash,
+            return
+        log.info(
+            "post-leaderboard: posted message=%s channel=%s",
+            message.id,
+            channel.id,
         )
         await interaction.followup.send(
             "Leaderboard posted -- it refreshes from Squabbit "

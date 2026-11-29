@@ -403,3 +403,27 @@ def test_post_leaderboard_posts_nothing_when_fetch_fails(db_path, monkeypatch):
     assert run(db.list_leaderboard_posts(db_path)) == []
     assert interaction.response.deferred is True
     assert interaction.followup.sent[0]["ephemeral"] is True
+
+
+def test_post_leaderboard_answers_instead_of_hanging_when_send_fails(
+    db_path, monkeypatch
+):
+    # A failure after the defer (e.g. the bot cannot send in the
+    # channel) used to leave the interaction stuck on "thinking".
+    # It must answer with an error followup instead.
+    run(db.init_db(db_path))
+
+    class FailingChannel(FakeChannel):
+        async def send(self, *, content=None, file=None):
+            raise RuntimeError("cannot send here")
+
+    channel = FailingChannel(44)
+    bot = FakeBot(db_path, channel)
+    cog = _make_cog(bot)
+    interaction = FakeInteraction(channel, perms=FakePerms(manage_guild=True))
+    _patch_fetch(monkeypatch, ROWS)
+    run(cog.post_leaderboard.callback(cog, interaction))
+    assert interaction.response.deferred is True
+    assert len(interaction.followup.sent) == 1
+    assert interaction.followup.sent[0]["ephemeral"] is True
+    assert run(db.list_leaderboard_posts(db_path)) == []
