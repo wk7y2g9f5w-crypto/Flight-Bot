@@ -231,12 +231,12 @@ def _background():
     return img.convert("RGBA")
 
 
-def _paste_logo(img, abbr, cx, cy):
+def _paste_logo(img, abbr, cx, cy, box=LOGO_BOX):
     logo = _load_logo(abbr)
     if logo is None:
         return
     logo = logo.copy()
-    logo.thumbnail(LOGO_BOX, Image.LANCZOS)
+    logo.thumbnail(box, Image.LANCZOS)
     alpha = logo.getchannel("A").point(lambda v: int(v * LOGO_OPACITY))
     logo.putalpha(alpha)
     img.alpha_composite(
@@ -247,6 +247,11 @@ def _paste_logo(img, abbr, cx, cy):
 def _draw_team_row(img, draw, x0, name_top, team, scores, opponent_total):
     name, conf, abbr = team
     r1, r2, tot = scores
+    # Logo sits underneath the team name (drawn first so the name and
+    # conference stay on top); the scores sit in clear space to the
+    # right, no longer overlapping any logo. Sized so the divider
+    # (midway between the rows) only grazes the logo's bottom edge.
+    _paste_logo(img, abbr, x0 + 150, name_top + 80, box=(130, 85))
     draw.rounded_rectangle(
         [x0 + 30, name_top - 2, x0 + 39, name_top + 50],
         radius=4,
@@ -266,7 +271,6 @@ def _draw_team_row(img, draw, x0, name_top, team, scores, opponent_total):
         fill=CONF_GRAY,
         anchor="lt",
     )
-    _paste_logo(img, abbr, x0 + 360, name_top + 27)
     mid_y = name_top + 20
     # R1/R2 sit over the logo, so they get a dark halo to stay readable.
     if r1 != "-":
@@ -354,8 +358,11 @@ def _draw_card(img, draw, x0, y0, home, away, by_name):
         fill=HEADER_GRAY,
         anchor="mt",
     )
+    # Divider sits exactly halfway between the two team rows so the
+    # two score boxes are the same height: row centres are
+    # name_top+29, i.e. y0+158 and y0+297, midpoint y0+228.
     draw.line(
-        [(x0 + 24, y0 + 251), (x0 + CARD_W - 24, y0 + 251)],
+        [(x0 + 24, y0 + 228), (x0 + CARD_W - 24, y0 + 228)],
         fill=DIVIDER,
         width=2,
     )
