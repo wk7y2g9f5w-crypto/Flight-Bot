@@ -427,3 +427,71 @@ def test_post_leaderboard_answers_instead_of_hanging_when_send_fails(
     assert len(interaction.followup.sent) == 1
     assert interaction.followup.sent[0]["ephemeral"] is True
     assert run(db.list_leaderboard_posts(db_path)) == []
+
+
+# --- reset ---
+
+
+def test_reset_leaderboard_clears_only_this_channel(db_path, monkeypatch):
+    run(db.init_db(db_path))
+    old_message = FakeMessage(55)
+    channel = FakeChannel(44, message=old_message)
+    bot = FakeBot(db_path, channel)
+    cog = _make_cog(bot)
+    run(
+        db.add_leaderboard_post(
+            db_path, guild_id=1, channel_id=44, message_id=55,
+            render_hash="old",
+        )
+    )
+    run(
+        db.add_leaderboard_post(
+            db_path, guild_id=1, channel_id=45, message_id=66,
+            render_hash="old",
+        )
+    )
+    run(cog.reset_leaderboard.callback(cog, FakeInteraction(channel, perms=FakePerms(manage_guild=True))))
+    assert old_message.deleted is True
+    posts = run(db.list_leaderboard_posts(db_path))
+    assert len(posts) == 1
+    assert posts[0][1] == 45
+
+
+def test_reset_leaderboard_forgets_hand_deleted_post(db_path, monkeypatch):
+    # The message is already gone from Discord; the row must still
+    # be forgotten so the next post starts clean.
+    run(db.init_db(db_path))
+    channel = FakeChannel(44, missing=True)
+    bot = FakeBot(db_path, channel)
+    cog = _make_cog(bot)
+    run(
+        db.add_leaderboard_post(
+            db_path, guild_id=1, channel_id=44, message_id=55,
+            render_hash="old",
+        )
+    )
+    interaction = FakeInteraction(channel, perms=FakePerms(manage_guild=True))
+    run(cog.reset_leaderboard.callback(cog, interaction))
+    assert run(db.list_leaderboard_posts(db_path)) == []
+    assert interaction.followup.sent[0]["ephemeral"] is True
+
+
+def test_reset_leaderboard_reports_nothing_when_clear(db_path, monkeypatch):
+    run(db.init_db(db_path))
+    channel = FakeChannel(44)
+    bot = FakeBot(db_path, channel)
+    cog = _make_cog(bot)
+    interaction = FakeInteraction(channel, perms=FakePerms(manage_guild=True))
+    run(cog.reset_leaderboard.callback(cog, interaction))
+    assert "Nothing tracked" in interaction.followup.sent[0]["content"]
+
+
+def test_reset_leaderboard_refuses_non_admin(db_path, monkeypatch):
+    run(db.init_db(db_path))
+    channel = FakeChannel(44)
+    bot = FakeBot(db_path, channel)
+    cog = _make_cog(bot)
+    interaction = FakeInteraction(channel, perms=FakePerms())
+    run(cog.reset_leaderboard.callback(cog, interaction))
+    assert interaction.response.sent[0]["ephemeral"] is True
+    assert interaction.followup.sent == []

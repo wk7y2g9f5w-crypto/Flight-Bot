@@ -47,6 +47,7 @@ def test_all_cogs_load_and_register_commands():
         "register-team-for",
         "unregister-team-for",
         "post-leaderboard",
+        "reset-leaderboard",
     }
 
 

@@ -7,7 +7,9 @@ src/leaderboard_graphic.py) rather than patched over a static graphic:
 the scores overlap the team logos, so repainting old numbers would
 leave visible patches in the logos. A background loop re-renders the
 graphic and edits the post in place every 15 minutes, skipping the edit
-when the rendered image is unchanged.
+when the rendered image is unchanged. /reset-leaderboard (admin only)
+forgets this channel's tracked posts, so a fresh /post-leaderboard
+starts clean — use it after deleting a leaderboard post by hand.
 
 Week 1 constants: a future week changes SQUABBIT_URL and the title in
 src/leaderboard_graphic.py (LEADERBOARD_TITLE) together.
@@ -328,6 +330,98 @@ class LeaderboardCog(commands.Cog):
             "about every 15 minutes.",
             ephemeral=True,
         )
+
+    @discord.app_commands.command(
+        name="reset-leaderboard",
+        description=(
+            "Forget this channel's tracked leaderboard posts so the "
+            "next /post-leaderboard starts clean (admin only)."
+        ),
+    )
+    @discord.app_commands.guild_only()
+    async def reset_leaderboard(
+        self, interaction: discord.Interaction
+    ) -> None:
+        perms = interaction.user.guild_permissions  # type: ignore[union-attr]
+        if not (perms.administrator or perms.manage_guild):
+            await interaction.response.send_message(
+                "Only admins can reset the leaderboard.",
+                ephemeral=True,
+            )
+            return
+        if interaction.channel is None or interaction.guild_id is None:
+            await interaction.response.send_message(
+                "Could not find this channel — try again from a server channel.",
+                ephemeral=True,
+            )
+            return
+        await interaction.response.defer(ephemeral=True)
+        channel = interaction.channel
+        try:
+            rows = await db.list_leaderboard_posts(self.bot.db_path)
+        except Exception:
+            log.exception("reset-leaderboard: could not list posts")
+            await interaction.followup.send(
+                "Could not read the tracked leaderboard posts — "
+                "try again.",
+                ephemeral=True,
+            )
+            return
+        cleared = 0
+        failed = 0
+        for guild_id, channel_id, message_id, _ in rows:
+            if channel_id != channel.id:
+                continue
+            # The live message may already be deleted by hand — that
+            # is fine, the point of the reset is to forget it.
+            try:
+                old = await channel.fetch_message(message_id)
+                await old.delete()
+            except Exception:
+                pass
+            try:
+                await db.remove_leaderboard_post(
+                    self.bot.db_path,
+                    guild_id=guild_id,
+                    channel_id=channel_id,
+                    message_id=message_id,
+                )
+                cleared += 1
+            except Exception:
+                log.exception(
+                    "reset-leaderboard: could not forget row "
+                    "guild=%s channel=%s message=%s",
+                    guild_id,
+                    channel_id,
+                    message_id,
+                )
+                failed += 1
+        log.info(
+            "reset-leaderboard: cleared %s failed %s channel=%s",
+            cleared,
+            failed,
+            channel.id,
+        )
+        if failed:
+            await interaction.followup.send(
+                f"Cleared {cleared} tracked leaderboard post"
+                f"{'s' if cleared != 1 else ''}, but {failed} "
+                "could not be forgotten — try the reset again.",
+                ephemeral=True,
+            )
+        elif cleared:
+            await interaction.followup.send(
+                f"Cleared {cleared} tracked leaderboard post"
+                f"{'s' if cleared != 1 else ''} from this channel. "
+                "Run /post-leaderboard to post a fresh one.",
+                ephemeral=True,
+            )
+        else:
+            await interaction.followup.send(
+                "Nothing tracked in this channel — the leaderboard "
+                "is already clear. Run /post-leaderboard to post one.",
+                ephemeral=True,
+            )
 
 
 async def setup(bot: Any) -> None:
