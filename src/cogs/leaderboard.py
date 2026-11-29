@@ -6,7 +6,7 @@ rendered from the live Squabbit spectator page (see
 src/leaderboard_graphic.py) rather than patched over a static graphic:
 the scores overlap the team logos, so repainting old numbers would
 leave visible patches in the logos. A background loop re-renders the
-graphic and edits the post in place every 4 hours, skipping the edit
+graphic and edits the post in place every 15 minutes, skipping the edit
 when the rendered image is unchanged.
 
 Week 1 constants: a future week changes SQUABBIT_URL and the title in
@@ -39,7 +39,7 @@ POST_CONTENT = "**GGA Teams League · Week 1 — Ozarks National**"
 GRAPHIC_FILENAME = "gga-teams-league-week1.png"
 
 FETCH_TIMEOUT_SECONDS = 10
-REFRESH_HOURS = 4
+REFRESH_MINUTES = 15
 
 BROWSER_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -216,7 +216,7 @@ class LeaderboardCog(commands.Cog):
     def cog_unload(self) -> None:
         self.refresh_leaderboard.cancel()
 
-    @tasks.loop(hours=REFRESH_HOURS)
+    @tasks.loop(minutes=REFRESH_MINUTES)
     async def refresh_leaderboard(self) -> None:
         await refresh_leaderboard_posts(self.bot)
 
@@ -228,7 +228,7 @@ class LeaderboardCog(commands.Cog):
         name="post-leaderboard",
         description=(
             "Post the live Week 1 leaderboard — it refreshes from "
-            "Squabbit every 4 hours (admin only)."
+            "Squabbit every 15 minutes (admin only)."
         ),
     )
     @discord.app_commands.guild_only()
@@ -298,7 +298,7 @@ class LeaderboardCog(commands.Cog):
         )
         await interaction.followup.send(
             "Leaderboard posted -- it refreshes from Squabbit "
-            "about every 4 hours.",
+            "about every 15 minutes.",
             ephemeral=True,
         )
 

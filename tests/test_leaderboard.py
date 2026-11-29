@@ -1,5 +1,5 @@
 """/post-leaderboard — live Squabbit leaderboard graphic, refreshed
-every 4 hours."""
+every 15 minutes."""
 import asyncio
 import io
 import os
@@ -265,10 +265,10 @@ def test_refresh_skips_tick_when_fetch_fails(db_path, monkeypatch):
     assert len(run(db.list_leaderboard_posts(db_path))) == 1
 
 
-def test_refresh_loop_interval_is_four_hours():
+def test_refresh_loop_interval_is_fifteen_minutes():
     cog_cls = leaderboard_cog.LeaderboardCog
     loop = cog_cls.refresh_leaderboard
-    assert loop.hours == 4.0
+    assert loop.minutes == 15.0
 
 
 # --- command ---
