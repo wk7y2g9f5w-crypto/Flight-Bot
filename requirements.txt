@@ -1,3 +1,4 @@
 discord.py>=2.4        # Discord API (slash commands, modals, embeds)
 aiosqlite>=0.19        # async SQLite storage
 python-dotenv>=1.0     # .env config loading
+Pillow>=10            # leaderboard graphic rendering (src/leaderboard_graphic.py)

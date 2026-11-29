@@ -49,6 +49,19 @@ CREATE TABLE IF NOT EXISTS roster_posts(
   message_id INTEGER NOT NULL,
   PRIMARY KEY (guild_id, channel_id, message_id)
 );
+
+-- Posted Squabbit leaderboards: where /post-leaderboard put the Week 1
+-- team standings, so the 4-hour refresh loop can edit them in place.
+-- One row per posted message. render_hash is the SHA-256 of the PNG
+-- last attached, so a refresh that renders identical bytes skips the
+-- edit instead of re-posting the same image.
+CREATE TABLE IF NOT EXISTS leaderboard_posts(
+  guild_id INTEGER NOT NULL,
+  channel_id INTEGER NOT NULL,
+  message_id INTEGER NOT NULL,
+  render_hash TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (guild_id, channel_id, message_id)
+);
 """
 
 
@@ -392,6 +405,70 @@ async def remove_roster_post(
     async with aiosqlite.connect(path) as conn:
         await conn.execute(
             """DELETE FROM roster_posts
+               WHERE guild_id = ? AND channel_id = ? AND message_id = ?""",
+            (guild_id, channel_id, message_id),
+        )
+        await conn.commit()
+
+
+async def add_leaderboard_post(
+    path: str,
+    *,
+    guild_id: int,
+    channel_id: int,
+    message_id: int,
+    render_hash: str = "",
+) -> None:
+    """Record a posted Squabbit leaderboard for the 4-hour refresh."""
+    async with aiosqlite.connect(path) as conn:
+        await conn.execute(
+            """INSERT OR IGNORE INTO leaderboard_posts
+                 (guild_id, channel_id, message_id, render_hash)
+               VALUES (?, ?, ?, ?)""",
+            (guild_id, channel_id, message_id, render_hash),
+        )
+        await conn.commit()
+
+
+async def list_leaderboard_posts(
+    path: str,
+) -> list[tuple[int, int, int, str]]:
+    """Return (guild_id, channel_id, message_id, render_hash) for every
+    posted leaderboard."""
+    async with aiosqlite.connect(path) as conn:
+        async with conn.execute(
+            "SELECT guild_id, channel_id, message_id, render_hash "
+            "FROM leaderboard_posts"
+        ) as cur:
+            rows = await cur.fetchall()
+    return [(row[0], row[1], row[2], row[3]) for row in rows]
+
+
+async def update_leaderboard_render_hash(
+    path: str,
+    *,
+    guild_id: int,
+    channel_id: int,
+    message_id: int,
+    render_hash: str,
+) -> None:
+    """Record the PNG hash now attached to a posted leaderboard."""
+    async with aiosqlite.connect(path) as conn:
+        await conn.execute(
+            """UPDATE leaderboard_posts SET render_hash = ?
+               WHERE guild_id = ? AND channel_id = ? AND message_id = ?""",
+            (render_hash, guild_id, channel_id, message_id),
+        )
+        await conn.commit()
+
+
+async def remove_leaderboard_post(
+    path: str, *, guild_id: int, channel_id: int, message_id: int
+) -> None:
+    """Forget one posted leaderboard (its message is gone or uneditable)."""
+    async with aiosqlite.connect(path) as conn:
+        await conn.execute(
+            """DELETE FROM leaderboard_posts
                WHERE guild_id = ? AND channel_id = ? AND message_id = ?""",
             (guild_id, channel_id, message_id),
         )

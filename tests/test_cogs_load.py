@@ -12,6 +12,7 @@ from src.cogs import profiles as profiles_cog
 from src.cogs import roster as roster_cog
 from src.cogs import team_registration as team_cog
 from src.cogs import welcome as welcome_cog
+from src.cogs import leaderboard as leaderboard_cog
 
 
 def make_bot():
@@ -29,6 +30,7 @@ def test_all_cogs_load_and_register_commands():
         await bot.add_cog(roster_cog.RosterCog(bot))
         await bot.add_cog(team_cog.TeamRegistrationCog(bot))
         await bot.add_cog(welcome_cog.WelcomeCog(bot))
+        await bot.add_cog(leaderboard_cog.LeaderboardCog(bot))
 
     asyncio.run(_load())
     names = {cmd.name for cmd in bot.tree.get_commands()}
@@ -44,6 +46,7 @@ def test_all_cogs_load_and_register_commands():
         "post-roster",
         "register-team-for",
         "unregister-team-for",
+        "post-leaderboard",
     }
 
 

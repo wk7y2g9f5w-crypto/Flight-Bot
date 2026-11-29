@@ -20,6 +20,7 @@ COGS = [
     "src.cogs.roster",
     "src.cogs.team_registration",
     "src.cogs.welcome",
+    "src.cogs.leaderboard",
 ]
 
 

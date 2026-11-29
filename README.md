@@ -80,6 +80,11 @@ section below.
   want — run it in another channel for another live copy. Running it
   again in the same channel replaces that channel's copy. If a posted
   message is ever deleted, run it again to post a fresh one.
+- **`/post-leaderboard`** — admins only. Posts the Week 1 leaderboard
+  graphic in the channel where you run it, rendered from the live
+  Squabbit spectator page, then re-renders it about every 4 hours
+  and edits the post in place as scores move. Same one-copy-per-channel
+  rule as `/post-roster`.
 - **Welcome DM** — when someone new joins the server, the bot sends
   them a private message inviting them to set their profile with
   `/profile`. If their DMs are closed, the bot just skips them quietly.
@@ -180,6 +185,10 @@ discord.py 2.7.1, aiosqlite, and pytest installed.)
   `/post-team-button`, `/post-roster` (public live-updating roster),
   and `/register-team-for` / `/unregister-team-for` (crew/admin acts
   for another member).
+- `src/cogs/leaderboard.py` — `/post-leaderboard` (live Squabbit
+  Week 1 leaderboard graphic, re-rendered every 4 hours).
+- `src/leaderboard_graphic.py` — the leaderboard graphic renderer
+  (Pillow; fonts in `assets/fonts/`, team logos in `assets/logos/`).
 - `src/cogs/welcome.py` — the welcome DM for new members.
 - `tests/` — pytest tests for the database, validation, availability
   conversion, and cog loading.
