@@ -247,11 +247,10 @@ def _paste_logo(img, abbr, cx, cy, box=LOGO_BOX):
 def _draw_team_row(img, draw, x0, name_top, team, scores, opponent_total):
     name, conf, abbr = team
     r1, r2, tot = scores
-    # Logo sits underneath the team name (drawn first so the name and
-    # conference stay on top); the scores sit in clear space to the
-    # right, no longer overlapping any logo. Sized so the divider
-    # (midway between the rows) only grazes the logo's bottom edge.
-    _paste_logo(img, abbr, x0 + 150, name_top + 80, box=(130, 85))
+    # Logo at full size underneath the team name (drawn first, so the
+    # name and conference letters overlay it); the scores sit in
+    # clear space to the right, no longer overlapping any logo.
+    _paste_logo(img, abbr, x0 + 150, name_top + 27)
     draw.rounded_rectangle(
         [x0 + 30, name_top - 2, x0 + 39, name_top + 50],
         radius=4,
