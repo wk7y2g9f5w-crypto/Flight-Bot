@@ -338,7 +338,7 @@ def test_post_leaderboard_attaches_graphic(db_path, monkeypatch):
     assert len(channel.sent) == 1
     sent = channel.sent[0]
     assert sent["content"] == leaderboard_cog.POST_CONTENT
-    assert leaderboard_cog.SQUABBIT_URL in sent["content"]
+    assert leaderboard_cog.SQUABBIT_URL not in sent["content"]
     assert sent["file"] is not None
     assert sent["file"].filename == leaderboard_cog.GRAPHIC_FILENAME
     posts = run(db.list_leaderboard_posts(db_path))

@@ -34,10 +34,7 @@ SQUABBIT_URL = "https://app.squabbitgolf.com/w/tournament/TCjfYTziE"
 
 LEADERBOARD_TITLE = "GGA Teams League · Week 1 — Ozarks National"
 
-POST_CONTENT = (
-    "**GGA Teams League · Week 1 — Ozarks National**\n"
-    f"Follow it live: {SQUABBIT_URL}"
-)
+POST_CONTENT = "**GGA Teams League · Week 1 — Ozarks National**"
 
 GRAPHIC_FILENAME = "gga-teams-league-week1.png"
 
