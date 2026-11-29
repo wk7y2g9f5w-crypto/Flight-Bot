@@ -346,8 +346,8 @@ class LeaderboardCog(commands.Cog):
     @discord.app_commands.command(
         name="reset-leaderboard",
         description=(
-            "Forget this channel's tracked leaderboard posts so the "
-            "next /post-leaderboard starts clean (admin only)."
+            "Forget this channel's tracked leaderboard posts "
+            "(admin only)."
         ),
     )
     @discord.app_commands.guild_only()

@@ -49,6 +49,14 @@ def test_all_cogs_load_and_register_commands():
         "post-leaderboard",
         "reset-leaderboard",
     }
+    # Discord rejects the entire sync when any command description is
+    # over 100 characters — and the bot then crash-loops on startup
+    # (the /reset-leaderboard description shipped at 104 chars and
+    # took the bot down on 2026-11-29).
+    for cmd in bot.tree.get_commands():
+        assert len(cmd.description) <= 100, (
+            f"{cmd.name} description is {len(cmd.description)} chars"
+        )
 
 
 def test_profile_modal_prefills_existing_values():
