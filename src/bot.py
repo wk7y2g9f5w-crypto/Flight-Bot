@@ -5,6 +5,7 @@ while testing), otherwise global sync.
 Needs the Server Members privileged intent (for the welcome DM on join).
 """
 import asyncio
+import logging
 import os
 import sys
 
@@ -14,6 +15,17 @@ from discord.ext import commands
 from src import config, db
 from src.cogs import profiles as profiles_cog
 from src.cogs import team_registration as team_cog
+
+# Without any logging config the root logger sits at WARNING, which
+# silently drops the log.info lines the cogs use to trace runs (that
+# is why the /post-leaderboard entry line never reached the journal).
+# Give just the bot's own loggers an INFO handler; discord.py's own
+# logging is untouched.
+_src_log = logging.getLogger("src")
+_src_log.setLevel(logging.INFO)
+_src_handler = logging.StreamHandler()
+_src_handler.setLevel(logging.INFO)
+_src_log.addHandler(_src_handler)
 
 COGS = [
     "src.cogs.profiles",

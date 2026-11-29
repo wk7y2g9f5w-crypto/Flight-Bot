@@ -305,16 +305,28 @@ class LeaderboardCog(commands.Cog):
                 message_id=message.id,
                 render_hash=render_hash,
             )
-        except Exception:
+        except Exception as exc:
             # Anything failing after the defer used to leave the
             # interaction stuck on "thinking" forever. Answer with an
             # error instead, so the user can just run it again.
             log.exception("post-leaderboard: failed after defer")
-            try:
-                await interaction.followup.send(
+            if isinstance(exc, discord.Forbidden):
+                # Retrying cannot fix a missing permission — say so
+                # plainly instead of asking the user to try again.
+                error_message = (
+                    "Flight Bot doesn't have permission to post in "
+                    "this channel — an admin needs to allow Send "
+                    "Messages and Attach Files for the bot here."
+                )
+            else:
+                error_message = (
                     "Something went wrong while posting the leaderboard "
                     "-- try again, and check the channel in case a copy "
-                    "already went up.",
+                    "already went up."
+                )
+            try:
+                await interaction.followup.send(
+                    error_message,
                     ephemeral=True,
                 )
             except Exception:

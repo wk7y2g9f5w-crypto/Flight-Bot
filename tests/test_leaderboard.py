@@ -429,6 +429,35 @@ def test_post_leaderboard_answers_instead_of_hanging_when_send_fails(
     assert run(db.list_leaderboard_posts(db_path)) == []
 
 
+def test_post_leaderboard_names_the_missing_permission(
+    db_path, monkeypatch
+):
+    # A 403 on send cannot be fixed by retrying — the error must say
+    # the bot lacks permission instead of asking to try again.
+    import discord
+    from unittest.mock import Mock
+
+    run(db.init_db(db_path))
+
+    class ForbiddenChannel(FakeChannel):
+        async def send(self, *, content=None, file=None):
+            raise discord.Forbidden(
+                Mock(status=403),
+                {"message": "Missing Permissions", "code": 50013},
+            )
+
+    channel = ForbiddenChannel(44)
+    bot = FakeBot(db_path, channel)
+    cog = _make_cog(bot)
+    interaction = FakeInteraction(channel, perms=FakePerms(manage_guild=True))
+    _patch_fetch(monkeypatch, ROWS)
+    run(cog.post_leaderboard.callback(cog, interaction))
+    assert interaction.response.deferred is True
+    assert len(interaction.followup.sent) == 1
+    assert "doesn't have permission" in interaction.followup.sent[0]["content"]
+    assert "try again" not in interaction.followup.sent[0]["content"]
+
+
 # --- reset ---
 
 
