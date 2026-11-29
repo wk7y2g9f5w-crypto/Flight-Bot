@@ -193,7 +193,7 @@ def test_refresh_edits_when_render_changes(db_path, monkeypatch):
     assert len(message.edits) == 1
     edit = message.edits[0]
     assert edit["content"] == leaderboard_cog.POST_CONTENT
-    assert leaderboard_cog.SQUABBIT_URL in edit["content"]
+    assert leaderboard_cog.SQUABBIT_URL not in edit["content"]
     assert len(edit["attachments"]) == 1
     file = edit["attachments"][0]
     assert file.filename == leaderboard_cog.GRAPHIC_FILENAME
