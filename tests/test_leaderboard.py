@@ -293,8 +293,20 @@ class FakeUser:
 class FakeResponse:
     def __init__(self):
         self.sent = []
+        self.deferred = False
 
     async def send_message(self, content, *, ephemeral=False):
+        self.sent.append({"content": content, "ephemeral": ephemeral})
+
+    async def defer(self, *, ephemeral=False):
+        self.deferred = True
+
+
+class FakeFollowup:
+    def __init__(self):
+        self.sent = []
+
+    async def send(self, content, *, ephemeral=False):
         self.sent.append({"content": content, "ephemeral": ephemeral})
 
 
@@ -302,6 +314,7 @@ class FakeInteraction:
     def __init__(self, channel, perms=None, guild_id=999):
         self.user = FakeUser(perms)
         self.response = FakeResponse()
+        self.followup = FakeFollowup()
         self.channel = channel
         self.guild_id = guild_id
 
@@ -332,7 +345,10 @@ def test_post_leaderboard_attaches_graphic(db_path, monkeypatch):
     assert len(posts) == 1
     assert posts[0][0] == 999 and posts[0][1] == 44
     assert posts[0][3]  # a render hash is stored
-    assert interaction.response.sent[0]["ephemeral"] is True
+    # The interaction is deferred before the slow fetch+render, and
+    # the confirmation goes out as a followup.
+    assert interaction.response.deferred is True
+    assert interaction.followup.sent[0]["ephemeral"] is True
 
 
 def test_post_leaderboard_refuses_non_admin(db_path, monkeypatch):
@@ -385,4 +401,5 @@ def test_post_leaderboard_posts_nothing_when_fetch_fails(db_path, monkeypatch):
     run(cog.post_leaderboard.callback(cog, interaction))
     assert channel.sent == []
     assert run(db.list_leaderboard_posts(db_path)) == []
-    assert interaction.response.sent[0]["ephemeral"] is True
+    assert interaction.response.deferred is True
+    assert interaction.followup.sent[0]["ephemeral"] is True

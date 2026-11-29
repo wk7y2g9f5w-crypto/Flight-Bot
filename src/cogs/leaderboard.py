@@ -251,12 +251,18 @@ class LeaderboardCog(commands.Cog):
                 ephemeral=True,
             )
             return
+        # Discord only allows 3 seconds for an interaction reply, and
+        # the Squabbit fetch plus the graphic render take longer, so
+        # defer first (ephemeral) and answer with a followup below.
+        # Without this the command dies with "application did not
+        # respond" even when the post itself would have worked.
+        await interaction.response.defer(ephemeral=True)
         try:
             standings = await fetch_standings()
             png, render_hash = render_graphic(standings)
         except Exception:
             log.exception("post-leaderboard: failed to fetch or render")
-            await interaction.response.send_message(
+            await interaction.followup.send(
                 "Could not load the Squabbit leaderboard right now "
                 "-- nothing was posted. Try again later.",
                 ephemeral=True,
@@ -293,7 +299,7 @@ class LeaderboardCog(commands.Cog):
             message_id=message.id,
             render_hash=render_hash,
         )
-        await interaction.response.send_message(
+        await interaction.followup.send(
             "Leaderboard posted -- it refreshes from Squabbit "
             "about every 4 hours.",
             ephemeral=True,
