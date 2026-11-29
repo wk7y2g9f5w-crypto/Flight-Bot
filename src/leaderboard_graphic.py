@@ -67,7 +67,7 @@ CONF_COLORS = {
     "GAC EAST": (241, 67, 68),
 }
 
-LOGO_OPACITY = 0.62
+LOGO_OPACITY = 0.45
 LOGO_BOX = (230, 150)
 
 _ASSETS = Path(__file__).resolve().parent.parent / "assets"
@@ -268,6 +268,7 @@ def _draw_team_row(img, draw, x0, name_top, team, scores, opponent_total):
     )
     _paste_logo(img, abbr, x0 + 360, name_top + 27)
     mid_y = name_top + 20
+    # R1/R2 sit over the logo, so they get a dark halo to stay readable.
     if r1 != "-":
         draw.text(
             (x0 + 318, mid_y),
@@ -275,6 +276,8 @@ def _draw_team_row(img, draw, x0, name_top, team, scores, opponent_total):
             font=_font_bold(52),
             fill=WHITE,
             anchor="mm",
+            stroke_width=2,
+            stroke_fill=CARD_FILL,
         )
     if r2 != "-":
         draw.text(
@@ -283,6 +286,8 @@ def _draw_team_row(img, draw, x0, name_top, team, scores, opponent_total):
             font=_font_bold(52),
             fill=WHITE,
             anchor="mm",
+            stroke_width=2,
+            stroke_fill=CARD_FILL,
         )
     if tot != "-":
         colour = GOLD if _is_leading(tot, opponent_total) else WHITE
