@@ -62,6 +62,19 @@ CREATE TABLE IF NOT EXISTS leaderboard_posts(
   render_hash TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (guild_id, channel_id, message_id)
 );
+
+-- Posted FedEx Cup leaderboards: where /post-fedex-leaderboard put
+-- the GGAA Season 2 Top 20, so the 15-minute refresh loop can edit
+-- them in place. One row per posted message. render_hash is the
+-- SHA-256 of the PNG last attached, so a refresh that renders
+-- identical bytes skips the edit instead of re-posting the same image.
+CREATE TABLE IF NOT EXISTS fedex_posts(
+  guild_id INTEGER NOT NULL,
+  channel_id INTEGER NOT NULL,
+  message_id INTEGER NOT NULL,
+  render_hash TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (guild_id, channel_id, message_id)
+);
 """
 
 
@@ -469,6 +482,71 @@ async def remove_leaderboard_post(
     async with aiosqlite.connect(path) as conn:
         await conn.execute(
             """DELETE FROM leaderboard_posts
+               WHERE guild_id = ? AND channel_id = ? AND message_id = ?""",
+            (guild_id, channel_id, message_id),
+        )
+        await conn.commit()
+
+
+async def add_fedex_post(
+    path: str,
+    *,
+    guild_id: int,
+    channel_id: int,
+    message_id: int,
+    render_hash: str = "",
+) -> None:
+    """Record a posted FedEx Cup leaderboard for the 15-minute refresh."""
+    async with aiosqlite.connect(path) as conn:
+        await conn.execute(
+            """INSERT OR IGNORE INTO fedex_posts
+                 (guild_id, channel_id, message_id, render_hash)
+               VALUES (?, ?, ?, ?)""",
+            (guild_id, channel_id, message_id, render_hash),
+        )
+        await conn.commit()
+
+
+async def list_fedex_posts(
+    path: str,
+) -> list[tuple[int, int, int, str]]:
+    """Return (guild_id, channel_id, message_id, render_hash) for every
+    posted FedEx Cup leaderboard."""
+    async with aiosqlite.connect(path) as conn:
+        async with conn.execute(
+            "SELECT guild_id, channel_id, message_id, render_hash "
+            "FROM fedex_posts"
+        ) as cur:
+            rows = await cur.fetchall()
+    return [(row[0], row[1], row[2], row[3]) for row in rows]
+
+
+async def update_fedex_render_hash(
+    path: str,
+    *,
+    guild_id: int,
+    channel_id: int,
+    message_id: int,
+    render_hash: str,
+) -> None:
+    """Record the PNG hash now attached to a posted FedEx Cup leaderboard."""
+    async with aiosqlite.connect(path) as conn:
+        await conn.execute(
+            """UPDATE fedex_posts SET render_hash = ?
+               WHERE guild_id = ? AND channel_id = ? AND message_id = ?""",
+            (render_hash, guild_id, channel_id, message_id),
+        )
+        await conn.commit()
+
+
+async def remove_fedex_post(
+    path: str, *, guild_id: int, channel_id: int, message_id: int
+) -> None:
+    """Forget one posted FedEx Cup leaderboard (its message is gone or
+    uneditable)."""
+    async with aiosqlite.connect(path) as conn:
+        await conn.execute(
+            """DELETE FROM fedex_posts
                WHERE guild_id = ? AND channel_id = ? AND message_id = ?""",
             (guild_id, channel_id, message_id),
         )

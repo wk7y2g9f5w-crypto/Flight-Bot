@@ -33,6 +33,7 @@ COGS = [
     "src.cogs.team_registration",
     "src.cogs.welcome",
     "src.cogs.leaderboard",
+    "src.cogs.fedex",
 ]
 
 

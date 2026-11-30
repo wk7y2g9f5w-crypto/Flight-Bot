@@ -13,6 +13,7 @@ from src.cogs import roster as roster_cog
 from src.cogs import team_registration as team_cog
 from src.cogs import welcome as welcome_cog
 from src.cogs import leaderboard as leaderboard_cog
+from src.cogs import fedex as fedex_cog
 
 
 def make_bot():
@@ -31,6 +32,7 @@ def test_all_cogs_load_and_register_commands():
         await bot.add_cog(team_cog.TeamRegistrationCog(bot))
         await bot.add_cog(welcome_cog.WelcomeCog(bot))
         await bot.add_cog(leaderboard_cog.LeaderboardCog(bot))
+        await bot.add_cog(fedex_cog.FedexCog(bot))
 
     asyncio.run(_load())
     names = {cmd.name for cmd in bot.tree.get_commands()}
@@ -48,6 +50,8 @@ def test_all_cogs_load_and_register_commands():
         "unregister-team-for",
         "post-leaderboard",
         "reset-leaderboard",
+        "post-fedex-leaderboard",
+        "reset-fedex-leaderboard",
     }
     # Discord rejects the entire sync when any command description is
     # over 100 characters — and the bot then crash-loops on startup
