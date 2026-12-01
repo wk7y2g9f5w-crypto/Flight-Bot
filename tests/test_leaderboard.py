@@ -46,22 +46,106 @@ ROWS = [
 ]
 
 
+# Rows of the fixture's Overall Team Total table, in that table's
+# order. The scramble view (first table) shows the Packers at -11;
+# only the Overall table has their R2 +5 and Tot -6.
+OVERALL_ROWS = [
+    ("Vikings", "-14", None, "-14"),
+    ("Bears", "-12", None, "-12"),
+    ("Packers", "-11", "5", "-6"),
+    ("49ers", None, None, None),
+    ("Rams", None, None, None),
+    ("Cowboys", None, None, None),
+    ("Bills", None, None, None),
+    ("Dolphins", None, None, None),
+    ("Raiders", None, None, None),
+    ("Browns", None, None, None),
+    ("Ravens", None, None, None),
+    ("Colts", None, None, None),
+]
+
+
+def _team_table(rows):
+    body = "".join(
+        "<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>"
+        for row in rows
+    )
+    return (
+        "<table><tr><th>#</th><th>Name</th><th>R1</th>"
+        "<th>R2</th><th>Tot</th></tr>" + body + "</table>"
+    )
+
+
+def _format_page(*sections):
+    """Build a minimal Squabbit-style page.
+
+    sections: (data-format id, chip label, table html) in page order.
+    """
+    chips = "".join(
+        f'<button class="format-chip" data-format="{fid}">{label}</button>'
+        for fid, label, _ in sections
+    )
+    divs = "".join(
+        f'<div class="leaderboard-format" data-format="{fid}">{table}</div>'
+        for fid, _, table in sections
+    )
+    return f"<html><body>{chips}{divs}</body></html>"
+
+
 # --- parser ---
 
 
-def test_parse_team_table_reads_first_table_only(fixture_html):
-    # The fixture holds the real Week 1 page's first table plus a
-    # second, different-format table where the Packers sit at -6
-    # (R2 +5). Only the first table is the team leaderboard.
-    assert leaderboard_cog.parse_team_table(fixture_html) == ROWS
+def test_parse_team_table_reads_overall_team_total(fixture_html):
+    # The fixture mirrors the live page: three format views, and the
+    # Overall Team Total table is the THIRD one. The scramble view
+    # (first table) shows the Packers at -11; only the Overall table
+    # has their R2 +5 and Tot -6.
+    assert leaderboard_cog.parse_team_table(fixture_html) == OVERALL_ROWS
 
 
 def test_parse_team_table_uses_squabbit_order(fixture_html):
     rows = leaderboard_cog.parse_team_table(fixture_html)
     assert [r[0] for r in rows] == [
-        "Vikings", "Bears", "Raiders", "Packers", "Colts", "Browns",
-        "Ravens", "Rams", "49ers", "Cowboys", "Bills", "Dolphins",
+        "Vikings", "Bears", "Packers", "49ers", "Rams", "Cowboys",
+        "Bills", "Dolphins", "Raiders", "Browns", "Ravens", "Colts",
     ]
+
+
+def test_parse_team_table_finds_overall_table_when_it_comes_first():
+    # The label match, not the table's position, decides which table
+    # is read.
+    overall = _team_table([
+        ("1", "Vikings", "-14", "-", "-14"),
+        ("2", "Bears", "-12", "-", "-12"),
+        ("3", "Packers", "-11", "5", "-6"),
+    ])
+    scramble = _team_table([
+        ("1", "Vikings", "-14", "-", "-14"),
+        ("2", "Bears", "-12", "-", "-12"),
+        ("3", "Packers", "-11", "-", "-11"),
+    ])
+    page = _format_page(
+        ("overall-id", "Overall Team Total (Team Sum)", overall),
+        ("scramble-id", "Round 1 Scramble", scramble),
+    )
+    assert leaderboard_cog.parse_team_table(page) == [
+        ("Vikings", "-14", None, "-14"),
+        ("Bears", "-12", None, "-12"),
+        ("Packers", "-11", "5", "-6"),
+    ]
+
+
+def test_parse_team_table_raises_without_overall_table():
+    # A page with scramble and strokeplay views but no Overall Team
+    # Total view must fail loudly, never silently read the wrong one.
+    scramble = _team_table([("1", "Vikings", "-14", "-", "-14")])
+    strokeplay = _team_table([("1", "Haske", "-14", "-", "-14")])
+    page = _format_page(
+        ("scramble-id", "Round 1 Scramble", scramble),
+        ("strokeplay-id", "Strokeplay", strokeplay),
+    )
+    with pytest.raises(ValueError, match="no Overall Team Total table"):
+        leaderboard_cog.parse_team_table(page)
 
 
 def test_parse_team_table_rejects_empty_page():
@@ -72,8 +156,14 @@ def test_parse_team_table_rejects_empty_page():
 def test_parse_team_table_rejects_header_only_table():
     with pytest.raises(ValueError):
         leaderboard_cog.parse_team_table(
-            "<table><tr><th>#</th><th>Name</th><th>R1</th>"
-            "<th>R2</th><th>Tot</th></tr></table>"
+            _format_page(
+                (
+                    "overall-id",
+                    "Overall Team Total (Team Sum)",
+                    "<table><tr><th>#</th><th>Name</th><th>R1</th>"
+                    "<th>R2</th><th>Tot</th></tr></table>",
+                )
+            )
         )
 
 

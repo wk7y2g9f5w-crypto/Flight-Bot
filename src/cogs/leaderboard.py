@@ -49,30 +49,68 @@ BROWSER_USER_AGENT = (
     "Chrome/120.0 Safari/537.36"
 )
 
-# The spectator page renders three tables server-side. The FIRST is the
-# "Overall Team Total (Team Sum)" view (columns #, Name, R1, R2, Tot);
-# the other two are a per-player leaderboard and a different format
-# view, so only table 0 is parsed. A dash means the score is not
-# posted yet. Rows arrive already ranked in Squabbit's order.
+# The spectator page renders three tables server-side, one per format
+# view: "Round 1 Scramble", "Strokeplay" (a per-player leaderboard),
+# and "Overall Team Total (Team Sum)" (columns #, Name, R1, R2, Tot).
+# Each table sits inside a <div class="leaderboard-format"
+# data-format="...">, and a <button class="format-chip"
+# data-format="..."> names the view. The data-format ids are random
+# per tournament, so the parser matches on the label text and reads
+# ONLY the Overall Team Total table — the scramble and strokeplay
+# views diverge from it once R2 scores post. A dash means the score
+# is not posted yet. Rows arrive already ranked in Squabbit's order.
 Score = str | None
 StandingsRow = tuple[str, Score, Score, Score]  # (team, r1, r2, total)
 
 
 class _TableParser(HTMLParser):
-    """Collect every <table> on the page as a list of text-cell rows."""
+    """Collect every <table> on the page with its format view.
+
+    The page renders one table per format view — "Round 1 Scramble",
+    "Strokeplay", "Overall Team Total (Team Sum)" — each inside a
+    <div class="leaderboard-format" data-format="...">, with a
+    matching <button class="format-chip" data-format="...">LABEL</button>
+    naming the view. The data-format ids are random per tournament,
+    so the label text (not the id) is the stable identifier.
+    """
 
     def __init__(self) -> None:
         super().__init__()
-        self.tables: list[list[list[str]]] = []
+        # (enclosing format id or None, rows) per table, in page order.
+        self.tables: list[tuple[str | None, list[list[str]]]] = []
+        # format id -> chip label text.
+        self.labels: dict[str, str] = {}
         self._current_table: list[list[str]] | None = None
         self._current_row: list[str] | None = None
         self._in_cell = False
         self._cell_text: list[str] = []
+        # Stack of data-format ids (or None) for open <div>s.
+        self._div_stack: list[str | None] = []
+        self._chip_format: str | None = None
+        self._chip_text: list[str] = []
+
+    @staticmethod
+    def _attrs_dict(attrs: list[tuple[str, str | None]]) -> dict[str, str]:
+        return {k: v for k, v in attrs if v is not None}
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag == "table":
+        attrs_dict = self._attrs_dict(attrs)
+        if tag == "div":
+            self._div_stack.append(attrs_dict.get("data-format"))
+        elif tag == "button":
+            classes = attrs_dict.get("class", "").split()
+            if "format-chip" in classes and "data-format" in attrs_dict:
+                self._chip_format = attrs_dict["data-format"]
+                self._chip_text = []
+        elif tag == "table":
             self._current_table = []
-            self.tables.append(self._current_table)
+            # Innermost enclosing format div, if any.
+            format_id = None
+            for entry in reversed(self._div_stack):
+                if entry is not None:
+                    format_id = entry
+                    break
+            self.tables.append((format_id, self._current_table))
         elif tag == "tr" and self._current_table is not None:
             self._current_row = []
             self._current_table.append(self._current_row)
@@ -81,7 +119,14 @@ class _TableParser(HTMLParser):
             self._cell_text = []
 
     def handle_endtag(self, tag: str) -> None:
-        if tag in ("td", "th") and self._in_cell:
+        if tag == "div":
+            if self._div_stack:
+                self._div_stack.pop()
+        elif tag == "button" and self._chip_format is not None:
+            self.labels[self._chip_format] = "".join(self._chip_text).strip()
+            self._chip_format = None
+            self._chip_text = []
+        elif tag in ("td", "th") and self._in_cell:
             self._in_cell = False
             if self._current_row is not None:
                 self._current_row.append("".join(self._cell_text).strip())
@@ -93,20 +138,33 @@ class _TableParser(HTMLParser):
     def handle_data(self, data: str) -> None:
         if self._in_cell:
             self._cell_text.append(data)
+        if self._chip_format is not None:
+            self._chip_text.append(data)
 
 
 def parse_team_table(html: str) -> list[StandingsRow]:
-    """Parse the first table of a Squabbit spectator page.
+    """Parse the Overall Team Total table of a Squabbit spectator page.
 
-    Returns the 12 team rows in Squabbit's order, as
+    The page renders one table per format view; the Overall Team
+    Total table is picked by its chip label, not by position — the
+    scramble and strokeplay views diverge from it once R2 scores
+    post. Returns the 12 team rows in Squabbit's order, as
     (team, r1, r2, total) with None for a not-yet-posted score.
-    Raises ValueError when no usable table is found.
+    Raises ValueError when no Overall Team Total table is found or
+    it has no usable rows. There is deliberately no fallback to
+    another table: silently reading the wrong view is exactly the
+    bug this replaced.
     """
     parser = _TableParser()
     parser.feed(html)
-    if not parser.tables:
-        raise ValueError("no tables found on the Squabbit page")
-    rows = parser.tables[0]
+    rows = None
+    for format_id, table_rows in parser.tables:
+        label = parser.labels.get(format_id) if format_id else None
+        if label and "overall team total" in label.lower():
+            rows = table_rows
+            break
+    if rows is None:
+        raise ValueError("no Overall Team Total table found on the Squabbit page")
     standings: list[StandingsRow] = []
     for cells in rows:
         if len(cells) < 5:
@@ -123,7 +181,7 @@ def parse_team_table(html: str) -> list[StandingsRow]:
             )
         )
     if not standings:
-        raise ValueError("first table has no team rows")
+        raise ValueError("Overall Team Total table has no team rows")
     return standings
 
 
