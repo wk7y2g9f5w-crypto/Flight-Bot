@@ -11,15 +11,18 @@ when the rendered image is unchanged. /reset-leaderboard (admin only)
 forgets this channel's tracked posts, so a fresh /post-leaderboard
 starts clean — use it after deleting a leaderboard post by hand.
 
-Week 1 constants: a future week changes SQUABBIT_URL and the title in
-src/leaderboard_graphic.py (LEADERBOARD_TITLE) together.
+Week 1 constants: a future week changes SQUABBIT_URL, the title in
+src/leaderboard_graphic.py (LEADERBOARD_TITLE), and the drafted
+rosters in src/team_rosters.json together.
 """
 
 import hashlib
 import io
+import json
 import logging
 import os
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import Any
 
 import aiohttp
@@ -55,12 +58,62 @@ BROWSER_USER_AGENT = (
 # Each table sits inside a <div class="leaderboard-format"
 # data-format="...">, and a <button class="format-chip"
 # data-format="..."> names the view. The data-format ids are random
-# per tournament, so the parser matches on the label text and reads
-# ONLY the Overall Team Total table — the scramble and strokeplay
-# views diverge from it once R2 scores post. A dash means the score
-# is not posted yet. Rows arrive already ranked in Squabbit's order.
+# per tournament, so the parser matches on the label text.
+#
+# The board follows TWO tables and ignores the Overall Team Total
+# view entirely — it stopped loading scores properly (most teams show
+# blank even with posted R1 scores), so it is not a usable source:
+#   R1: the "Round 1 Scramble" table, one row per team, R1 column.
+#   R2: the "Strokeplay" table, one row per player, R2 column,
+#       summed per team using the drafted rosters in
+#       src/team_rosters.json. A dash means the score is not posted
+#       yet; a team's R2 is the sum of its POSTED players only
+#       (partial sums show as scores come in), and stays blank until
+#       at least one of its three players posts. Tot is R1 + R2.
+# Rows arrive already ranked in Squabbit's order.
 Score = str | None
 StandingsRow = tuple[str, Score, Score, Score]  # (team, r1, r2, total)
+
+
+def _load_rosters() -> dict[str, list[str]]:
+    """Load the Week 1 drafted rosters (team -> its 3 players)."""
+    path = Path(__file__).resolve().parent.parent / "team_rosters.json"
+    with path.open() as f:
+        data = json.load(f)
+    teams = data["teams"]
+    if not isinstance(teams, dict) or not all(
+        isinstance(players, list) for players in teams.values()
+    ):
+        raise ValueError(f"{path} must map each team to a list of players")
+    return teams
+
+
+# Team -> its three drafted players, loaded once at import.
+TEAM_ROSTERS = _load_rosters()
+
+
+def _normalize_name(name: str) -> str:
+    """Match player names case-insensitively, ignoring spaces."""
+    return "".join(name.split()).lower()
+
+
+def _parse_score(value: str) -> int | None:
+    """Parse a Squabbit score cell: "E" is 0, "-" is not posted."""
+    value = value.strip()
+    if value == "-" or not value:
+        return None
+    if value == "E":
+        return 0
+    return int(value)
+
+
+def _format_score(value: int) -> str:
+    """Format a computed total Squabbit-style: 0 is "E", else signed."""
+    if value == 0:
+        return "E"
+    if value > 0:
+        return f"+{value}"
+    return str(value)
 
 
 class _TableParser(HTMLParser):
@@ -142,51 +195,111 @@ class _TableParser(HTMLParser):
             self._chip_text.append(data)
 
 
-def parse_team_table(html: str) -> list[StandingsRow]:
-    """Parse the Overall Team Total table of a Squabbit spectator page.
-
-    The page renders one table per format view; the Overall Team
-    Total table is picked by its chip label, not by position — the
-    scramble and strokeplay views diverge from it once R2 scores
-    post. Returns the 12 team rows in Squabbit's order, as
-    (team, r1, r2, total) with None for a not-yet-posted score.
-    Raises ValueError when no Overall Team Total table is found or
-    it has no usable rows. There is deliberately no fallback to
-    another table: silently reading the wrong view is exactly the
-    bug this replaced.
-    """
-    parser = _TableParser()
-    parser.feed(html)
-    rows = None
+def _table_by_label(
+    parser: _TableParser, needle: str
+) -> list[list[str]] | None:
+    """Return the rows of the table whose chip label contains needle."""
     for format_id, table_rows in parser.tables:
         label = parser.labels.get(format_id) if format_id else None
-        if label and "overall team total" in label.lower():
-            rows = table_rows
-            break
-    if rows is None:
-        raise ValueError("no Overall Team Total table found on the Squabbit page")
-    standings: list[StandingsRow] = []
-    for cells in rows:
+        if label and needle in label.lower():
+            return table_rows
+    return None
+
+
+def parse_team_table(
+    html: str, rosters: dict[str, list[str]] | None = None
+) -> list[StandingsRow]:
+    """Combine the scramble and strokeplay tables into team standings.
+
+    R1 comes from the "Round 1 Scramble" table (one row per team);
+    R2 is the sum of each team's three players' R2 values from the
+    "Strokeplay" table, using the drafted rosters (TEAM_ROSTERS
+    unless rosters is passed). The "Overall Team Total" table is
+    deliberately ignored — it stopped loading scores properly.
+    Returns the team rows in scramble-table order, as
+    (team, r1, r2, total) with None for a not-yet-posted score.
+    A team's R2 sums only its posted players (partial sums show);
+    it stays blank until at least one of its three posts. A rostered
+    name with no matching Strokeplay row counts as not posted and is
+    logged, never fatal. Raises ValueError when either table is
+    missing or the scramble table has no usable rows. There is
+    deliberately no fallback to the Overall table.
+    """
+    if rosters is None:
+        rosters = TEAM_ROSTERS
+    parser = _TableParser()
+    parser.feed(html)
+    scramble_rows = _table_by_label(parser, "round 1 scramble")
+    if scramble_rows is None:
+        raise ValueError("no Round 1 Scramble table found on the Squabbit page")
+    strokeplay_rows = _table_by_label(parser, "strokeplay")
+    if strokeplay_rows is None:
+        raise ValueError("no Strokeplay table found on the Squabbit page")
+
+    # Player R2 scores, keyed by normalized name.
+    player_r2: dict[str, int | None] = {}
+    for cells in strokeplay_rows:
         if len(cells) < 5:
             continue
         name = cells[1]
         if not name or name.lower() == "name":
             continue
+        player_r2[_normalize_name(name)] = _parse_score(cells[3])
+
+    standings: list[StandingsRow] = []
+    for cells in scramble_rows:
+        if len(cells) < 5:
+            continue
+        team = cells[1]
+        if not team or team.lower() == "name":
+            continue
+        r1 = None if cells[2] == "-" else cells[2]
+        r1_value = _parse_score(cells[2])
+        r2_value: int | None = None
+        players = rosters.get(team)
+        if players is None:
+            log.warning(
+                "leaderboard: no roster for team %s; R2 stays blank", team
+            )
+        else:
+            posted: list[int] = []
+            for player in players:
+                score = player_r2.get(_normalize_name(player))
+                if score is None:
+                    if _normalize_name(player) not in player_r2:
+                        log.warning(
+                            "leaderboard: no Strokeplay row for %s "
+                            "(team %s); treating R2 as not posted",
+                            player,
+                            team,
+                        )
+                    continue
+                posted.append(score)
+            if posted:
+                r2_value = sum(posted)
+        if r1_value is None and r2_value is None:
+            total: Score = None
+        elif r1_value is None:
+            total = _format_score(r2_value)  # type: ignore[arg-type]
+        elif r2_value is None:
+            total = r1
+        else:
+            total = _format_score(r1_value + r2_value)
         standings.append(
             (
-                name,
-                None if cells[2] == "-" else cells[2],
-                None if cells[3] == "-" else cells[3],
-                None if cells[4] == "-" else cells[4],
+                team,
+                r1,
+                None if r2_value is None else _format_score(r2_value),
+                total,
             )
         )
     if not standings:
-        raise ValueError("Overall Team Total table has no team rows")
+        raise ValueError("Round 1 Scramble table has no team rows")
     return standings
 
 
 async def fetch_standings() -> list[StandingsRow]:
-    """Download the Squabbit page and parse its team-total table."""
+    """Download the Squabbit page and combine its R1/R2 tables."""
     proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
     timeout = aiohttp.ClientTimeout(total=FETCH_TIMEOUT_SECONDS)
     async with aiohttp.ClientSession(timeout=timeout) as session:

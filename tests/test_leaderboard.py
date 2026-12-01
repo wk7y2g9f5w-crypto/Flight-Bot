@@ -46,22 +46,27 @@ ROWS = [
 ]
 
 
-# Rows of the fixture's Overall Team Total table, in that table's
-# order. The scramble view (first table) shows the Packers at -11;
-# only the Overall table has their R2 +5 and Tot -6.
-OVERALL_ROWS = [
+# Combined rows the parser must produce from the fixture:
+# R1 from the scramble table, R2 summed per team from the
+# Strokeplay individuals table. Packers: Bushido +1, gazpotts1035 -2,
+# Mike Roberts E -> R2 -1, Tot -12. Rams: WaterBoy +5, Baron Von
+# Chippy E, BillyB not posted -> partial R2 +5, Tot E. Vikings: none
+# of the three posted R2 -> R2 stays blank. The fixture's Overall
+# table says Packers R2 5 / Tot -6 — that table is ignored, so the
+# parse must NOT return those numbers.
+COMBINED_ROWS = [
     ("Vikings", "-14", None, "-14"),
     ("Bears", "-12", None, "-12"),
-    ("Packers", "-11", "5", "-6"),
+    ("Raiders", "-12", None, "-12"),
+    ("Packers", "-11", "-1", "-12"),
+    ("Colts", "-10", None, "-10"),
+    ("Browns", "-8", None, "-8"),
+    ("Ravens", "-7", None, "-7"),
+    ("Rams", "-5", "+5", "E"),
     ("49ers", None, None, None),
-    ("Rams", None, None, None),
     ("Cowboys", None, None, None),
     ("Bills", None, None, None),
     ("Dolphins", None, None, None),
-    ("Raiders", None, None, None),
-    ("Browns", None, None, None),
-    ("Ravens", None, None, None),
-    ("Colts", None, None, None),
 ]
 
 
@@ -95,56 +100,96 @@ def _format_page(*sections):
 # --- parser ---
 
 
-def test_parse_team_table_reads_overall_team_total(fixture_html):
+def test_parse_team_table_combines_scramble_and_strokeplay(fixture_html):
     # The fixture mirrors the live page: three format views, and the
-    # Overall Team Total table is the THIRD one. The scramble view
-    # (first table) shows the Packers at -11; only the Overall table
-    # has their R2 +5 and Tot -6.
-    assert leaderboard_cog.parse_team_table(fixture_html) == OVERALL_ROWS
+    # Overall Team Total table is the THIRD one. R1 comes from the
+    # scramble view, R2 is summed per team from the Strokeplay
+    # individuals — the Overall table's Packers R2 +5 / Tot -6 must
+    # NOT appear in the result.
+    assert leaderboard_cog.parse_team_table(fixture_html) == COMBINED_ROWS
 
 
-def test_parse_team_table_uses_squabbit_order(fixture_html):
+def test_parse_team_table_uses_scramble_order(fixture_html):
     rows = leaderboard_cog.parse_team_table(fixture_html)
     assert [r[0] for r in rows] == [
-        "Vikings", "Bears", "Packers", "49ers", "Rams", "Cowboys",
-        "Bills", "Dolphins", "Raiders", "Browns", "Ravens", "Colts",
+        "Vikings", "Bears", "Raiders", "Packers", "Colts", "Browns",
+        "Ravens", "Rams", "49ers", "Cowboys", "Bills", "Dolphins",
     ]
 
 
-def test_parse_team_table_finds_overall_table_when_it_comes_first():
-    # The label match, not the table's position, decides which table
-    # is read.
-    overall = _team_table([
-        ("1", "Vikings", "-14", "-", "-14"),
-        ("2", "Bears", "-12", "-", "-12"),
-        ("3", "Packers", "-11", "5", "-6"),
+def test_parse_team_table_finds_tables_by_label_when_reordered():
+    # The label match, not the tables' positions, decides which
+    # tables are read — Strokeplay first, scramble second.
+    strokeplay = _team_table([
+        ("12", "Bushido", "-11", "+1", "-10"),
+        ("4", "gazpotts1035", "-11", "-2", "-13"),
+        ("11", "Mike Roberts", "-11", "E", "-11"),
     ])
     scramble = _team_table([
-        ("1", "Vikings", "-14", "-", "-14"),
-        ("2", "Bears", "-12", "-", "-12"),
-        ("3", "Packers", "-11", "-", "-11"),
+        ("4", "Packers", "-11", "-", "-11"),
     ])
     page = _format_page(
-        ("overall-id", "Overall Team Total (Team Sum)", overall),
+        ("strokeplay-id", "Strokeplay", strokeplay),
         ("scramble-id", "Round 1 Scramble", scramble),
     )
     assert leaderboard_cog.parse_team_table(page) == [
-        ("Vikings", "-14", None, "-14"),
-        ("Bears", "-12", None, "-12"),
-        ("Packers", "-11", "5", "-6"),
+        ("Packers", "-11", "-1", "-12"),
     ]
 
 
-def test_parse_team_table_raises_without_overall_table():
-    # A page with scramble and strokeplay views but no Overall Team
-    # Total view must fail loudly, never silently read the wrong one.
-    scramble = _team_table([("1", "Vikings", "-14", "-", "-14")])
-    strokeplay = _team_table([("1", "Haske", "-14", "-", "-14")])
+def test_parse_team_table_shows_partial_sum_when_one_of_three_posts():
+    # Only Stoogetime has posted R2 for the Vikings; the other two
+    # are absent, so the team shows the partial sum, not a blank.
+    strokeplay = _team_table([
+        ("1", "Stoogetime", "-14", "-3", "-17"),
+    ])
+    scramble = _team_table([
+        ("1", "Vikings", "-14", "-", "-14"),
+    ])
     page = _format_page(
         ("scramble-id", "Round 1 Scramble", scramble),
         ("strokeplay-id", "Strokeplay", strokeplay),
     )
-    with pytest.raises(ValueError, match="no Overall Team Total table"):
+    assert leaderboard_cog.parse_team_table(page) == [
+        ("Vikings", "-14", "-3", "-17"),
+    ]
+
+
+def test_parse_team_table_ignores_unmatched_roster_name():
+    # A rostered player with no Strokeplay row counts as not posted;
+    # the rest of the team still sums and the parse does not fail.
+    strokeplay = _team_table([
+        ("12", "Bushido", "-11", "+1", "-10"),
+        ("4", "gazpotts1035", "-11", "-2", "-13"),
+    ])
+    scramble = _team_table([
+        ("4", "Packers", "-11", "-", "-11"),
+    ])
+    page = _format_page(
+        ("scramble-id", "Round 1 Scramble", scramble),
+        ("strokeplay-id", "Strokeplay", strokeplay),
+    )
+    rosters = {"Packers": ["Bushido", "gazpotts1035", "Nobody Here"]}
+    assert leaderboard_cog.parse_team_table(page, rosters) == [
+        ("Packers", "-11", "-1", "-12"),
+    ]
+
+
+def test_parse_team_table_raises_without_scramble_table():
+    strokeplay = _team_table([("1", "Haske", "-14", "-", "-14")])
+    page = _format_page(
+        ("strokeplay-id", "Strokeplay", strokeplay),
+    )
+    with pytest.raises(ValueError, match="no Round 1 Scramble table"):
+        leaderboard_cog.parse_team_table(page)
+
+
+def test_parse_team_table_raises_without_strokeplay_table():
+    scramble = _team_table([("1", "Vikings", "-14", "-", "-14")])
+    page = _format_page(
+        ("scramble-id", "Round 1 Scramble", scramble),
+    )
+    with pytest.raises(ValueError, match="no Strokeplay table"):
         leaderboard_cog.parse_team_table(page)
 
 
@@ -153,18 +198,31 @@ def test_parse_team_table_rejects_empty_page():
         leaderboard_cog.parse_team_table("<html><body>no tables</body></html>")
 
 
-def test_parse_team_table_rejects_header_only_table():
+def test_parse_team_table_rejects_header_only_scramble_table():
     with pytest.raises(ValueError):
         leaderboard_cog.parse_team_table(
             _format_page(
                 (
-                    "overall-id",
-                    "Overall Team Total (Team Sum)",
+                    "scramble-id",
+                    "Round 1 Scramble",
                     "<table><tr><th>#</th><th>Name</th><th>R1</th>"
                     "<th>R2</th><th>Tot</th></tr></table>",
-                )
+                ),
+                (
+                    "strokeplay-id",
+                    "Strokeplay",
+                    _team_table([("1", "Haske", "-14", "-", "-14")]),
+                ),
             )
         )
+
+
+def test_team_rosters_cover_twelve_teams_of_three():
+    rosters = leaderboard_cog.TEAM_ROSTERS
+    assert len(rosters) == 12
+    assert all(len(players) == 3 for players in rosters.values())
+    all_players = [p for players in rosters.values() for p in players]
+    assert len(all_players) == len(set(all_players)) == 36
 
 
 # --- graphic renderer ---
