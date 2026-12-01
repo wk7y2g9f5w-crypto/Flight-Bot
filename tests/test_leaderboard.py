@@ -223,6 +223,12 @@ def test_team_rosters_cover_twelve_teams_of_three():
     assert all(len(players) == 3 for players in rosters.values())
     all_players = [p for players in rosters.values() for p in players]
     assert len(all_players) == len(set(all_players)) == 36
+    # Dolphins correction (2026-12-01): P_lottery replaced Azmonsoon,
+    # who belongs to no team now; Storey is only on the Cowboys.
+    assert rosters["Dolphins"] == ["theTank1027", "P_lottery", "Rappinrabai89"]
+    assert "Azmonsoon" not in all_players
+    assert all_players.count("Storey") == 1
+    assert "Storey" in rosters["Cowboys"]
 
 
 # --- graphic renderer ---
