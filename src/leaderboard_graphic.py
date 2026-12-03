@@ -146,15 +146,29 @@ def _is_leading(total: str, opponent_total: str) -> bool:
     return mine is not None and theirs is not None and mine < theirs
 
 
+def _is_final(scores) -> bool:
+    """True when every rostered player has posted R2 (score is final).
+
+    A partial R2 sum still renders as a number, so "posted" alone can't
+    tell final from partial — the posted count can.
+    """
+    posted = scores[3]
+    return posted is not None and posted[0] == posted[1]
+
+
 def _matchup_status(home, away) -> tuple[str, tuple]:
-    """(label, colour): FINAL / 2ND HALF / HALFTIME / 1ST HALF."""
-    home_r1, home_r2, _ = home
-    away_r1, away_r2, _ = away
+    """(label, colour): FINAL / 2ND HALF / HALFTIME / 1ST HALF.
+
+    FINAL needs both teams fully posted — a partial R2 sum is not
+    final, even though it renders as a number.
+    """
+    home_r1, home_r2, _, _ = home
+    away_r1, away_r2, _, _ = away
     if (
         home_r1 != "-"
         and away_r1 != "-"
-        and home_r2 != "-"
-        and away_r2 != "-"
+        and _is_final(home)
+        and _is_final(away)
     ):
         return "FINAL", GOLD
     if home_r2 != "-" or away_r2 != "-":
@@ -246,7 +260,7 @@ def _paste_logo(img, abbr, cx, cy, box=LOGO_BOX):
 
 def _draw_team_row(img, draw, x0, name_top, team, scores, opponent_total):
     name, conf, abbr = team
-    r1, r2, tot = scores
+    r1, r2, tot, posted = scores
     # Logo at full size underneath the team name (drawn first, so the
     # name and conference letters overlay it); the scores sit in
     # clear space to the right, no longer overlapping any logo.
@@ -292,6 +306,22 @@ def _draw_team_row(img, draw, x0, name_top, team, scores, opponent_total):
             stroke_width=2,
             stroke_fill=CARD_FILL,
         )
+    # Posted count under the R2 score: "2/3" while players are still
+    # to play, gold "3/3" once the team's R2 is final, dim "0/3" when
+    # nobody has posted yet. Nothing when the roster is unknown.
+    if posted is not None:
+        count_colour = (
+            GOLD if posted[0] == posted[1]
+            else STATUS_LIGHT if posted[0] > 0
+            else SUB_GRAY
+        )
+        draw.text(
+            (x0 + 418, mid_y + 34),
+            f"{posted[0]}/{posted[1]}",
+            font=_font_medium(26),
+            fill=count_colour,
+            anchor="mt",
+        )
     if tot != "-":
         colour = GOLD if _is_leading(tot, opponent_total) else WHITE
         draw.text(
@@ -304,8 +334,8 @@ def _draw_team_row(img, draw, x0, name_top, team, scores, opponent_total):
 
 
 def _draw_card(img, draw, x0, y0, home, away, by_name):
-    home_scores = by_name.get(home[0], ("-", "-", "-"))
-    away_scores = by_name.get(away[0], ("-", "-", "-"))
+    home_scores = by_name.get(home[0], ("-", "-", "-", None))
+    away_scores = by_name.get(away[0], ("-", "-", "-", None))
     draw.rounded_rectangle(
         [x0, y0, x0 + CARD_W, y0 + CARD_H],
         radius=16,
@@ -376,9 +406,11 @@ def _draw_card(img, draw, x0, y0, home, away, by_name):
 def render_leaderboard(rows) -> bytes:
     """Render the Week 1 leaderboard graphic as PNG bytes.
 
-    rows are Squabbit team rows: (rank, name, R1, R2, total). The
-    render is deterministic — same standings, same bytes — so callers
-    can skip re-posting when nothing changed.
+    rows are Squabbit team rows: (team, R1, R2, total, posted), where
+    posted is (players posted, roster size) for R2, or None when the
+    team has no drafted roster. The render is deterministic — same
+    standings, same bytes — so callers can skip re-posting when
+    nothing changed.
     """
     # Normalize blanks to "-" (the module's internal "not posted" mark);
     # the parser hands us None for the same thing.
@@ -387,8 +419,9 @@ def render_leaderboard(rows) -> bytes:
             r1 if r1 is not None else "-",
             r2 if r2 is not None else "-",
             tot if tot is not None else "-",
+            posted,
         )
-        for name, r1, r2, tot in rows
+        for name, r1, r2, tot, posted in rows
     }
     img = _background()
     draw = ImageDraw.Draw(img)

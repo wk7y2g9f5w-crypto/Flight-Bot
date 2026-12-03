@@ -70,9 +70,15 @@ BROWSER_USER_AGENT = (
 #       yet; a team's R2 is the sum of its POSTED players only
 #       (partial sums show as scores come in), and stays blank until
 #       at least one of its three players posts. Tot is R1 + R2.
+#       Each row also carries how many of the team's rostered players
+#       have posted R2 (posted, roster size) — None when the team has
+#       no drafted roster — so the graphic can show whether a score is
+#       final (Cayden, 2026-12-03).
 # Rows arrive already ranked in Squabbit's order.
 Score = str | None
-StandingsRow = tuple[str, Score, Score, Score]  # (team, r1, r2, total)
+# (team, r1, r2, total, posted) — posted is (players posted, roster
+# size) for R2, or None when the team has no drafted roster.
+StandingsRow = tuple[str, Score, Score, Score, tuple[int, int] | None]
 
 
 def _load_rosters() -> dict[str, list[str]]:
@@ -217,7 +223,9 @@ def parse_team_table(
     unless rosters is passed). The "Overall Team Total" table is
     deliberately ignored — it stopped loading scores properly.
     Returns the team rows in scramble-table order, as
-    (team, r1, r2, total) with None for a not-yet-posted score.
+    (team, r1, r2, total, posted) with None for a not-yet-posted score
+    and posted = (players posted, roster size) for R2 (None when the
+    team has no drafted roster).
     A team's R2 sums only its posted players (partial sums show);
     it stays blank until at least one of its three posts. A rostered
     name with no matching Strokeplay row counts as not posted and is
@@ -256,13 +264,14 @@ def parse_team_table(
         r1 = None if cells[2] == "-" else cells[2]
         r1_value = _parse_score(cells[2])
         r2_value: int | None = None
+        posted: tuple[int, int] | None = None
         players = rosters.get(team)
         if players is None:
             log.warning(
                 "leaderboard: no roster for team %s; R2 stays blank", team
             )
         else:
-            posted: list[int] = []
+            posted_scores: list[int] = []
             for player in players:
                 score = player_r2.get(_normalize_name(player))
                 if score is None:
@@ -274,9 +283,10 @@ def parse_team_table(
                             team,
                         )
                     continue
-                posted.append(score)
-            if posted:
-                r2_value = sum(posted)
+                posted_scores.append(score)
+            posted = (len(posted_scores), len(players))
+            if posted_scores:
+                r2_value = sum(posted_scores)
         if r1_value is None and r2_value is None:
             total: Score = None
         elif r1_value is None:
@@ -291,6 +301,7 @@ def parse_team_table(
                 r1,
                 None if r2_value is None else _format_score(r2_value),
                 total,
+                posted,
             )
         )
     if not standings:
