@@ -812,3 +812,74 @@ def test_reset_leaderboard_refuses_non_admin(db_path, monkeypatch):
     run(cog.reset_leaderboard.callback(cog, interaction))
     assert interaction.response.sent[0]["ephemeral"] is True
     assert interaction.followup.sent == []
+
+
+# --- Week 2 board ---
+
+
+def test_week2_matchups_cover_twelve_teams_once():
+    teams = [
+        team
+        for home, away in leaderboard_graphic.MATCHUPS_WEEK2
+        for team in (home[0], away[0])
+    ]
+    assert len(teams) == 12
+    assert sorted(teams) == sorted(
+        name for name, _, _, _, _, _ in ROWS
+    )
+
+
+def test_week2_matchups_match_caydens_mockup():
+    # Pairings from Cayden's Week 2 screenshot (2026-12-05), in
+    # grid order: left column then right, top to bottom.
+    assert [
+        (home[0], away[0])
+        for home, away in leaderboard_graphic.MATCHUPS_WEEK2
+    ] == [
+        ("Bears", "Raiders"),
+        ("Vikings", "Browns"),
+        ("Packers", "49ers"),
+        ("Rams", "Colts"),
+        ("Cowboys", "Dolphins"),
+        ("Bills", "Ravens"),
+    ]
+
+
+def test_render_week2_board():
+    blank = [(name, None, None, None, (0, 3), 0)
+             for name, _, _, _, _, _ in ROWS]
+    png = leaderboard_graphic.render_leaderboard(
+        blank,
+        matchups=leaderboard_graphic.MATCHUPS_WEEK2,
+        header_text=leaderboard_graphic.HEADER_TEXT_WEEK2,
+        title=leaderboard_graphic.LEADERBOARD_TITLE_WEEK2,
+    )
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    from PIL import Image
+
+    assert Image.open(io.BytesIO(png)).size == (1290, 1613)
+    # Deterministic, and distinct from the Week 1 board of the
+    # same (unposted) rows — different pairings, header and title.
+    assert png == leaderboard_graphic.render_leaderboard(
+        blank,
+        matchups=leaderboard_graphic.MATCHUPS_WEEK2,
+        header_text=leaderboard_graphic.HEADER_TEXT_WEEK2,
+        title=leaderboard_graphic.LEADERBOARD_TITLE_WEEK2,
+    )
+    assert png != leaderboard_graphic.render_leaderboard(blank)
+
+
+def test_render_shows_dashes_for_unposted_scores():
+    # Cayden's Week 2 mockup shows "--" where nothing is posted;
+    # the old blank cells read as a rendering bug. The R1 cell of
+    # the first card's home team sits clear of the logo, so any ink
+    # there is the "--".
+    blank = [(name, None, None, None, (0, 3), 0)
+             for name, _, _, _, _, _ in ROWS]
+    png = leaderboard_graphic.render_leaderboard(blank)
+    from PIL import Image
+
+    img = Image.open(io.BytesIO(png)).convert("RGB")
+    cell = img.crop((320, 370, 400, 425))
+    ink = sum(1 for px in cell.getdata() if px != (11, 20, 39))
+    assert ink > 0

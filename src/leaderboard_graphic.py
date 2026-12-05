@@ -14,8 +14,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-# Week 1 — Ozarks National. A future week changes MATCHUPS (and the
-# title); the renderer itself stays the same.
+# Week 1 — Ozarks National. Later weeks pass their own matchups and
+# title to render_leaderboard; the renderer itself stays the same.
 LEADERBOARD_TITLE = "OZARKS NATIONAL"
 HEADER_TEXT = "GGA TEAMS LEAGUE · WEEK 1"
 FOOTER_SEGMENTS = [
@@ -27,6 +27,20 @@ FOOTER_SEGMENTS = [
     (" · ", "white"),
     ("LOW SCORE WINS", "white"),
 ]
+
+# Week 2 — pairings from Cayden's Week 2 mockup (2026-12-05). The
+# course is not named yet, so the title reads WEEK 2 SCORES until
+# he names it.
+MATCHUPS_WEEK2 = [
+    (("Bears", "GNC NORTH", "CHI"), ("Raiders", "GAC EAST", "LV")),
+    (("Vikings", "GNC NORTH", "MIN"), ("Browns", "GAC NORTH", "CLE")),
+    (("Packers", "GNC NORTH", "GB"), ("49ers", "GNC WEST", "SF")),
+    (("Rams", "GNC WEST", "LAR"), ("Colts", "GAC NORTH", "IND")),
+    (("Cowboys", "GNC WEST", "DAL"), ("Dolphins", "GAC EAST", "MIA")),
+    (("Bills", "GAC EAST", "BUF"), ("Ravens", "GAC NORTH", "BAL")),
+]
+HEADER_TEXT_WEEK2 = "GGA TEAMS LEAGUE · WEEK 2"
+LEADERBOARD_TITLE_WEEK2 = "WEEK 2 SCORES"
 
 # (home, away): (team name, conference, ESPN logo abbreviation).
 MATCHUPS = [
@@ -202,15 +216,16 @@ def _matchup_status(home, away) -> tuple[str, tuple]:
     return "1ST HALF", STATUS_LIGHT
 
 
-def _title_font():
+def _title_font(title=LEADERBOARD_TITLE):
     """Title font fitted so the title ink spans 665px wide.
 
     Oswald at weight 600 matches the original title's proportions
     (664 wide, ~79 tall); Anton is the fallback when Oswald cannot
     be loaded.
     """
-    if "title" in _FONT_CACHE:
-        return _FONT_CACHE["title"]
+    cache_key = ("title", title)
+    if cache_key in _FONT_CACHE:
+        return _FONT_CACHE[cache_key]
     font = None
     for filename, wght in (("Oswald-Variable.ttf", 600), ("Anton-Regular.ttf", None)):
         try:
@@ -219,7 +234,7 @@ def _title_font():
                 candidate = ImageFont.truetype(str(_FONTS / filename), size)
                 if wght is not None:
                     candidate.set_variation_by_axes([wght])
-                bbox = candidate.getbbox(LEADERBOARD_TITLE)
+                bbox = candidate.getbbox(title)
                 width = bbox[2] - bbox[0]
                 if width <= 0:
                     break
@@ -232,7 +247,7 @@ def _title_font():
             continue
     if font is None:
         font = _load_font("BarlowCondensed-Bold.ttf", 110)
-    _FONT_CACHE["title"] = font
+    _FONT_CACHE[cache_key] = font
     return font
 
 
@@ -310,22 +325,14 @@ def _draw_team_row(img, draw, x0, name_top, team, scores, opponent_total):
     )
     mid_y = name_top + 20
     # R1/R2 sit over the logo, so they get a dark halo to stay readable.
-    if r1 != "-":
+    # An unposted score renders as a dim "--" (Cayden's Week 2 mockup),
+    # not a blank cell.
+    for value, cx in ((r1, 318), (r2, 418)):
         draw.text(
-            (x0 + 318, mid_y),
-            r1,
+            (x0 + cx, mid_y),
+            value if value != "-" else "--",
             font=_font_bold(52),
-            fill=WHITE,
-            anchor="mm",
-            stroke_width=2,
-            stroke_fill=CARD_FILL,
-        )
-    if r2 != "-":
-        draw.text(
-            (x0 + 418, mid_y),
-            r2,
-            font=_font_bold(52),
-            fill=WHITE,
+            fill=WHITE if value != "-" else SUB_GRAY,
             anchor="mm",
             stroke_width=2,
             stroke_fill=CARD_FILL,
@@ -344,13 +351,15 @@ def _draw_team_row(img, draw, x0, name_top, team, scores, opponent_total):
         )
     if tot != "-":
         colour = GOLD if _is_leading(tot, opponent_total) else WHITE
-        draw.text(
-            (x0 + 516, mid_y),
-            tot,
-            font=_font_bold(64),
-            fill=colour,
-            anchor="mm",
-        )
+    else:
+        colour = SUB_GRAY
+    draw.text(
+        (x0 + 516, mid_y),
+        tot if tot != "-" else "--",
+        font=_font_bold(64),
+        fill=colour,
+        anchor="mm",
+    )
 
 
 def _draw_card(img, draw, x0, y0, home, away, by_name):
@@ -423,16 +432,30 @@ def _draw_card(img, draw, x0, y0, home, away, by_name):
     )
 
 
-def render_leaderboard(rows) -> bytes:
-    """Render the Week 1 leaderboard graphic as PNG bytes.
+def render_leaderboard(
+    rows,
+    matchups=None,
+    header_text=None,
+    title=None,
+    footer_segments=None,
+) -> bytes:
+    """Render the leaderboard graphic as PNG bytes.
 
     rows are Squabbit team rows: (team, R1, R2, total, posted,
     penalty), where posted is (players posted, roster size) for R2,
     or None when the team has no drafted roster, and penalty is the
     missing-player strokes added to R2 (0 when none). The render is
     deterministic — same standings, same bytes — so callers can skip
-    re-posting when nothing changed.
+    re-posting when nothing changed. matchups, header_text, title
+    and footer_segments default to the Week 1 board; pass the Week 2
+    constants for a later week's board.
     """
+    matchups = MATCHUPS if matchups is None else matchups
+    header_text = HEADER_TEXT if header_text is None else header_text
+    title = LEADERBOARD_TITLE if title is None else title
+    footer_segments = (
+        FOOTER_SEGMENTS if footer_segments is None else footer_segments
+    )
     # Normalize blanks to "-" (the module's internal "not posted" mark);
     # the parser hands us None for the same thing.
     by_name = {
@@ -451,27 +474,27 @@ def render_leaderboard(rows) -> bytes:
         draw,
         W // 2,
         40,
-        HEADER_TEXT,
+        header_text,
         _font_semibold(38),
         GOLD,
         target_width=630,
     )
-    title_font = _title_font()
-    title_top = title_font.getbbox(LEADERBOARD_TITLE)[1]
+    title_font = _title_font(title)
+    title_top = title_font.getbbox(title)[1]
     draw.text(
         (W // 2, 86 - title_top),
-        LEADERBOARD_TITLE,
+        title,
         font=title_font,
         fill=WHITE,
         anchor="ma",
     )
     draw.rectangle([335, 198, 954, 203], fill=GOLD)
-    for index, (home, away) in enumerate(MATCHUPS):
+    for index, (home, away) in enumerate(matchups):
         x0 = CARD_LEFT_X if index % 2 == 0 else CARD_RIGHT_X
         y0 = CARD_Y[index // 2]
         _draw_card(img, draw, x0, y0, home, away, by_name)
     _draw_segments(
-        draw, W // 2, 1548, FOOTER_SEGMENTS, _font_semibold(34)
+        draw, W // 2, 1548, footer_segments, _font_semibold(34)
     )
     out = io.BytesIO()
     img.convert("RGB").save(out, format="PNG")
