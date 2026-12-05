@@ -2,7 +2,7 @@
 
 Same theme as the Week 1 leaderboard graphic (dark navy, gold header,
 division panels in a 2x2 grid) — the two graphics are a matched set.
-Split by the four three-team divisions; each team shows its W-L
+Split by the four three-team divisions; each team shows its W-L-T
 record and current win/loss streak. No total column (removed
 2026-12-03 at Cayden's ask) — totals still order each division
 behind the scenes, but W-L sorts first once games finalize.
@@ -232,7 +232,7 @@ def _draw_division_card(img, draw, x0, y0, division, teams, by_name,
         font=_font_semibold(26),
         fill=HEADER_GRAY,
     )
-    for label, col in (("W-L", COL_WL), ("STRK", COL_STRK)):
+    for label, col in (("W-L-T", COL_WL), ("STRK", COL_STRK)):
         draw.text(
             (x0 + col, y0 + 92),
             label,
@@ -269,7 +269,7 @@ def render_standings(rows, records=None, streaks=None) -> bytes:
     """Render the season standings graphic as PNG bytes.
 
     rows are Squabbit team rows: (rank, name, R1, R2, total). records
-    maps team name -> "W-L" and streaks maps team name -> "W1"/"L2"/"—";
+    maps team name -> "W-L-T" and streaks maps team name -> "W1"/"L2"/"T1"/"—";
     both default to 0-0 / blank. The render is deterministic — same
     standings, same bytes.
     """
