@@ -1,0 +1,275 @@
+"""Render the GGA Teams League season standings as a PNG graphic.
+
+Same theme as the Week 1 leaderboard graphic (dark navy, gold header,
+division panels in a 2x2 grid) — the two graphics are a matched set.
+Split by the four three-team divisions; each team shows its W-L
+record and current win/loss streak. No total column (removed
+2026-12-03 at Cayden's ask) — totals still order each division
+behind the scenes, but W-L sorts first once games finalize.
+
+W-L and streak come from finalized games only. Week 1 R2 is final,
+but every record is still 0-0 and every streak blank — the weekly
+game formats are unpicked, so no W-L is defined yet. Within a
+division, teams sort by wins (most first), then by season total, low
+first; teams with no score yet sit at the bottom.
+"""
+import io
+
+from PIL import Image, ImageDraw
+
+from src.leaderboard_graphic import (
+    CARD_FILL,
+    CARD_GAP,
+    CARD_OUTLINE,
+    CARD_W,
+    CONF_COLORS,
+    DIVIDER,
+    GOLD,
+    HEADER_GRAY,
+    W,
+    _background,
+    _draw_segments,
+    _draw_tracked_to_width,
+    _font_bold,
+    _font_semibold,
+    _load_font,
+    _parse_score,
+    _load_logo,
+)
+
+HEADER_TEXT = "GGA TEAMS LEAGUE · SEASON STANDINGS"
+TITLE_TEXT = "SEASON STANDINGS"
+SUBLINE_PREFIX = "WEEK 1 · OZARKS NATIONAL · "
+FOOTER_SEGMENTS = [
+    ("SEASON TO DATE ", "white"),
+    ("· LOW SCORE WINS", "gold"),
+]
+
+# Two rows of tall division cards fill the 1290x1613 poster.
+CARD_H = 560
+CARD_Y = [262, 858]
+CARD_LEFT_X = 40
+CARD_RIGHT_X = CARD_LEFT_X + CARD_W + CARD_GAP
+
+# (division, [(team name, division, ESPN logo abbreviation), ...])
+# Left column is the GNC conference, right column the GAC conference.
+DIVISIONS = [
+    (
+        "GNC NORTH",
+        [
+            ("Bears", "GNC NORTH", "CHI"),
+            ("Vikings", "GNC NORTH", "MIN"),
+            ("Packers", "GNC NORTH", "GB"),
+        ],
+    ),
+    (
+        "GAC NORTH",
+        [
+            ("Browns", "GAC NORTH", "CLE"),
+            ("Ravens", "GAC NORTH", "BAL"),
+            ("Colts", "GAC NORTH", "IND"),
+        ],
+    ),
+    (
+        "GNC WEST",
+        [
+            ("Cowboys", "GNC WEST", "DAL"),
+            ("49ers", "GNC WEST", "SF"),
+            ("Rams", "GNC WEST", "LAR"),
+        ],
+    ),
+    (
+        "GAC EAST",
+        [
+            ("Bills", "GAC EAST", "BUF"),
+            ("Dolphins", "GAC EAST", "MIA"),
+            ("Raiders", "GAC EAST", "LV"),
+        ],
+    ),
+]
+
+# Stat column centres, shared by the header labels and the rows.
+COL_WL = 375
+COL_STRK = 495
+ROW_TOPS = (158, 308, 458)
+
+LOGO_OPACITY = 0.38
+LOGO_BOX = (170, 120)
+
+
+def _paste_logo_dim(img, abbr, cx, cy):
+    """Faded team logo, dimmer than the leaderboard's so the W-L and
+    streak columns stay readable over it."""
+    logo = _load_logo(abbr)
+    if logo is None:
+        return
+    logo = logo.copy()
+    logo.thumbnail(LOGO_BOX, Image.LANCZOS)
+    alpha = logo.getchannel("A").point(lambda v: int(v * LOGO_OPACITY))
+    logo.putalpha(alpha)
+    img.alpha_composite(
+        logo, (int(cx - logo.width / 2), int(cy - logo.height / 2))
+    )
+
+
+def _wins(record: str) -> int:
+    """Wins from a "W-L" record, 0 when it cannot be read."""
+    try:
+        return int(record.split("-")[0])
+    except (ValueError, AttributeError):
+        return 0
+
+
+def _sorted_division(teams, by_name, records):
+    """Teams sorted by wins (most first), then season total, low
+    first; unposted totals last."""
+    def key(team):
+        total = _parse_score(by_name.get(team[0], ("-", "-", "-"))[2])
+        return (
+            -_wins(records.get(team[0], "0-0")),
+            total is None,
+            total if total is not None else 0,
+        )
+
+    return sorted(teams, key=key)
+
+
+def _draw_team_row(img, draw, x0, name_top, team, record, streak):
+    name, conf, abbr = team
+    draw.rounded_rectangle(
+        [x0 + 30, name_top - 2, x0 + 39, name_top + 62],
+        radius=4,
+        fill=CONF_COLORS[conf],
+    )
+    draw.text(
+        (x0 + 58, name_top), name.upper(), font=_font_bold(58),
+        fill=(255, 255, 255),
+    )
+    _paste_logo_dim(img, abbr, x0 + 360, name_top + 32)
+    mid_y = name_top + 28
+    draw.text(
+        (x0 + COL_WL, mid_y),
+        record,
+        font=_font_bold(56),
+        fill=(255, 255, 255),
+        anchor="mm",
+    )
+    draw.text(
+        (x0 + COL_STRK, mid_y),
+        streak,
+        font=_font_bold(56),
+        fill=(255, 255, 255),
+        anchor="mm",
+    )
+
+
+def _draw_division_card(img, draw, x0, y0, division, teams, by_name,
+                        records, streaks):
+    draw.rounded_rectangle(
+        [x0, y0, x0 + CARD_W, y0 + CARD_H],
+        radius=16,
+        fill=CARD_FILL,
+        outline=CARD_OUTLINE,
+        width=1,
+    )
+    draw.rectangle([x0 + 4, y0, x0 + 10, y0 + CARD_H], fill=GOLD)
+    draw.text(
+        (x0 + 31, y0 + 28),
+        division,
+        font=_font_semibold(40),
+        fill=GOLD,
+    )
+    draw.text(
+        (x0 + 58, y0 + 92),
+        "TEAM",
+        font=_font_semibold(26),
+        fill=HEADER_GRAY,
+    )
+    for label, col in (("W-L", COL_WL), ("STRK", COL_STRK)):
+        draw.text(
+            (x0 + col, y0 + 92),
+            label,
+            font=_font_semibold(26),
+            fill=HEADER_GRAY,
+            anchor="ma",
+        )
+    draw.line(
+        [(x0 + 24, y0 + 128), (x0 + CARD_W - 24, y0 + 128)],
+        fill=DIVIDER,
+        width=2,
+    )
+    ordered = _sorted_division(teams, by_name, records)
+    for index, team in enumerate(ordered):
+        if index:
+            divider_y = y0 + ROW_TOPS[index] - 25
+            draw.line(
+                [(x0 + 24, divider_y), (x0 + CARD_W - 24, divider_y)],
+                fill=DIVIDER,
+                width=2,
+            )
+        _draw_team_row(
+            img,
+            draw,
+            x0,
+            y0 + ROW_TOPS[index],
+            team,
+            records.get(team[0], "0-0"),
+            streaks.get(team[0], "—"),
+        )
+
+
+def render_standings(rows, records=None, streaks=None) -> bytes:
+    """Render the season standings graphic as PNG bytes.
+
+    rows are Squabbit team rows: (rank, name, R1, R2, total). records
+    maps team name -> "W-L" and streaks maps team name -> "W1"/"L2"/"—";
+    both default to 0-0 / blank. The render is deterministic — same
+    standings, same bytes.
+    """
+    by_name = {name: (r1, r2, tot) for _, name, r1, r2, tot in rows}
+    records = records or {}
+    streaks = streaks or {}
+    img = _background()
+    draw = ImageDraw.Draw(img)
+    _draw_tracked_to_width(
+        draw,
+        W // 2,
+        40,
+        HEADER_TEXT,
+        _font_semibold(38),
+        GOLD,
+        target_width=630,
+    )
+    title_font = _load_font("Anton-Regular.ttf", 110)
+    title_width = title_font.getlength(TITLE_TEXT)
+    if title_width > 0:
+        fitted = max(40, int(110 * 665 / title_width))
+        title_font = _load_font("Anton-Regular.ttf", fitted)
+    draw.text(
+        (W // 2, 78),
+        TITLE_TEXT,
+        font=title_font,
+        fill=(255, 255, 255),
+        anchor="ma",
+    )
+    draw.rectangle([335, 208, 954, 213], fill=GOLD)
+    week_final = all(r2 != "-" for _, _, _, r2, _ in rows)
+    draw.text(
+        (W // 2, 222),
+        SUBLINE_PREFIX + ("FINAL" if week_final else "IN PROGRESS"),
+        font=_font_semibold(24),
+        fill=HEADER_GRAY,
+        anchor="ma",
+    )
+    for index, (division, teams) in enumerate(DIVISIONS):
+        x0 = CARD_LEFT_X if index % 2 == 0 else CARD_RIGHT_X
+        y0 = CARD_Y[index // 2]
+        _draw_division_card(
+            img, draw, x0, y0, division, teams, by_name, records, streaks
+        )
+    _draw_segments(
+        draw, W // 2, 1548, FOOTER_SEGMENTS, _font_semibold(34)
+    )
+    out = io.BytesIO()
+    img.convert("RGB").save(out, format="PNG")
+    return out.getvalue()
