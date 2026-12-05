@@ -456,7 +456,7 @@ class FakeBot:
 
 
 def _patch_fetch(monkeypatch, standings):
-    async def fake_fetch():
+    async def fake_fetch(week=1):
         return standings
 
     monkeypatch.setattr(leaderboard_cog, "fetch_standings", fake_fetch)
@@ -814,6 +814,13 @@ def test_reset_leaderboard_refuses_non_admin(db_path, monkeypatch):
     assert interaction.followup.sent == []
 
 
+@pytest.fixture()
+def fixture_html_week2():
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "fixtures", "squabbit_week2.html")) as f:
+        return f.read()
+
+
 # --- Week 2 board ---
 
 
@@ -869,6 +876,15 @@ def test_render_week2_board():
     assert png != leaderboard_graphic.render_leaderboard(blank)
 
 
+def test_short_title_fits_the_title_slot():
+    # "CLIFFS" is short: fitting it to the 665px width alone would
+    # scale the font huge and overflow the title slot. The height
+    # cap keeps it in the band the long Week 1 title uses.
+    for title in ("CLIFFS", "OZARKS NATIONAL"):
+        bbox = leaderboard_graphic._title_font(title).getbbox(title)
+        assert bbox[3] - bbox[1] <= 90, title
+
+
 def test_render_shows_dashes_for_unposted_scores():
     # Cayden's Week 2 mockup shows "--" where nothing is posted;
     # the old blank cells read as a rendering bug. The R1 cell of
@@ -883,3 +899,121 @@ def test_render_shows_dashes_for_unposted_scores():
     cell = img.crop((320, 370, 400, 425))
     ink = sum(1 for px in cell.getdata() if px != (11, 20, 39))
     assert ink > 0
+
+
+def test_parse_week2_page(fixture_html_week2):
+    # Week 2 (Cliffs) parses with the same two-table logic and no
+    # missing-player penalty — the Bills +8 was Week 1 only. At
+    # fixture time only the 49ers have posted R1 (-13).
+    rows = leaderboard_cog.parse_team_table(
+        fixture_html_week2, penalties={}
+    )
+    by_name = {r[0]: r for r in rows}
+    assert by_name["49ers"] == (
+        "49ers", "-13", None, "-13", (0, 3), 0,
+    )
+    for name, row in by_name.items():
+        if name != "49ers":
+            assert row == (name, None, None, None, (0, 3), 0), name
+    assert len(rows) == 12
+
+
+def test_week2_render_uses_cliffs_and_pairings(fixture_html_week2):
+    week2_rows = leaderboard_cog.parse_team_table(
+        fixture_html_week2, penalties={},
+    )
+    png2, _ = leaderboard_cog.render_graphic(week2_rows, week=2)
+    assert png2[:8] == b"\x89PNG\r\n\x1a\n"
+    # Same rows on the Week 1 board render differently — different
+    # pairings, header and title.
+    png1, _ = leaderboard_cog.render_graphic(week2_rows, week=1)
+    assert png2 != png1
+
+
+def test_refresh_edits_each_weeks_post_with_its_content(
+    db_path, monkeypatch
+):
+    run(db.init_db(db_path))
+    message1 = FakeMessage(55)
+    message2 = FakeMessage(56)
+
+    # One tracked post per week in the same channel; the channel
+    # mock serves both messages by id.
+    class TwoMessageChannel(FakeChannel):
+        def __init__(self):
+            self.sent = []
+            self._messages = {55: message1, 56: message2}
+
+        async def fetch_message(self, message_id):
+            return self._messages[message_id]
+
+    bot = FakeBot(db_path, TwoMessageChannel())
+    run(
+        db.add_leaderboard_post(
+            db_path,
+            guild_id=1,
+            channel_id=44,
+            message_id=55,
+            render_hash="stale",
+            week=1,
+        )
+    )
+    run(
+        db.add_leaderboard_post(
+            db_path,
+            guild_id=1,
+            channel_id=44,
+            message_id=56,
+            render_hash="stale",
+            week=2,
+        )
+    )
+
+    async def fake_fetch(week=1):
+        return ROWS
+
+    monkeypatch.setattr(leaderboard_cog, "fetch_standings", fake_fetch)
+    run(leaderboard_cog.refresh_leaderboard_posts(bot))
+    assert len(message1.edits) == 1
+    assert message1.edits[0]["content"] == leaderboard_cog.POST_CONTENT
+    assert (
+        message1.edits[0]["attachments"][0].filename
+        == leaderboard_cog.GRAPHIC_FILENAME
+    )
+    assert len(message2.edits) == 1
+    assert (
+        message2.edits[0]["content"]
+        == leaderboard_cog.POST_CONTENT_WEEK2
+    )
+    assert (
+        message2.edits[0]["attachments"][0].filename
+        == leaderboard_cog.GRAPHIC_FILENAME_WEEK2
+    )
+
+
+def test_init_db_adds_week_column_to_old_db(db_path):
+    # A database created before Week 2 existed has no week column;
+    # init_db adds it and old rows read as Week 1.
+    import aiosqlite
+
+    async def make_old_db():
+        async with aiosqlite.connect(db_path) as conn:
+            await conn.execute(
+                """CREATE TABLE leaderboard_posts(
+                     guild_id INTEGER NOT NULL,
+                     channel_id INTEGER NOT NULL,
+                     message_id INTEGER NOT NULL,
+                     render_hash TEXT NOT NULL DEFAULT '',
+                     PRIMARY KEY (guild_id, channel_id, message_id)
+                   )"""
+            )
+            await conn.execute(
+                "INSERT INTO leaderboard_posts VALUES (1, 44, 55, 'abc')"
+            )
+            await conn.commit()
+
+    run(make_old_db())
+    run(db.init_db(db_path))
+    assert run(db.list_leaderboard_posts(db_path)) == [
+        (1, 44, 55, "abc", 1),
+    ]

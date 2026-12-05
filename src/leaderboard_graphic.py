@@ -28,9 +28,8 @@ FOOTER_SEGMENTS = [
     ("LOW SCORE WINS", "white"),
 ]
 
-# Week 2 — pairings from Cayden's Week 2 mockup (2026-12-05). The
-# course is not named yet, so the title reads WEEK 2 SCORES until
-# he names it.
+# Week 2 — Cliffs. Pairings from Cayden's Week 2 mockup (2026-12-05);
+# course named by Cayden the same day.
 MATCHUPS_WEEK2 = [
     (("Bears", "GNC NORTH", "CHI"), ("Raiders", "GAC EAST", "LV")),
     (("Vikings", "GNC NORTH", "MIN"), ("Browns", "GAC NORTH", "CLE")),
@@ -40,7 +39,7 @@ MATCHUPS_WEEK2 = [
     (("Bills", "GAC EAST", "BUF"), ("Ravens", "GAC NORTH", "BAL")),
 ]
 HEADER_TEXT_WEEK2 = "GGA TEAMS LEAGUE · WEEK 2"
-LEADERBOARD_TITLE_WEEK2 = "WEEK 2 SCORES"
+LEADERBOARD_TITLE_WEEK2 = "CLIFFS"
 
 # (home, away): (team name, conference, ESPN logo abbreviation).
 MATCHUPS = [
@@ -239,6 +238,17 @@ def _title_font(title=LEADERBOARD_TITLE):
                 if width <= 0:
                     break
                 size = max(40, int(size * 665 / width))
+            # A short title would scale huge to fill the 665px width —
+            # cap the height to the title slot (~85px, the original
+            # title's height) so it never overflows into the header
+            # or the cards.
+            candidate = ImageFont.truetype(str(_FONTS / filename), size)
+            if wght is not None:
+                candidate.set_variation_by_axes([wght])
+            bbox = candidate.getbbox(title)
+            height = bbox[3] - bbox[1]
+            if height > 85:
+                size = max(40, int(size * 85 / height))
             font = ImageFont.truetype(str(_FONTS / filename), size)
             if wght is not None:
                 font.set_variation_by_axes([wght])

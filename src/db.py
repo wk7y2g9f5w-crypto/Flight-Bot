@@ -54,12 +54,14 @@ CREATE TABLE IF NOT EXISTS roster_posts(
 -- team standings, so the 4-hour refresh loop can edit them in place.
 -- One row per posted message. render_hash is the SHA-256 of the PNG
 -- last attached, so a refresh that renders identical bytes skips the
--- edit instead of re-posting the same image.
+-- edit instead of re-posting the same image. week is 1 or 2: each
+-- week has its own live copy per channel.
 CREATE TABLE IF NOT EXISTS leaderboard_posts(
   guild_id INTEGER NOT NULL,
   channel_id INTEGER NOT NULL,
   message_id INTEGER NOT NULL,
   render_hash TEXT NOT NULL DEFAULT '',
+  week INTEGER NOT NULL DEFAULT 1,
   PRIMARY KEY (guild_id, channel_id, message_id)
 );
 
@@ -104,6 +106,18 @@ async def init_db(path: str) -> None:
                 await conn.execute(
                     f"ALTER TABLE member_profiles ADD COLUMN {column} {ddl}"
                 )
+        # Leaderboard posts created before Week 2 existed get the
+        # week column added instead of being rebuilt; old rows are
+        # Week 1 posts.
+        async with conn.execute(
+            "PRAGMA table_info(leaderboard_posts)"
+        ) as cur:
+            lb_columns = {row[1] for row in await cur.fetchall()}
+        if "week" not in lb_columns:
+            await conn.execute(
+                "ALTER TABLE leaderboard_posts "
+                "ADD COLUMN week INTEGER NOT NULL DEFAULT 1"
+            )
         # Team registrations no longer collect a tour (removed
         # 2026-11-17). Databases created while the column existed get
         # the table rebuilt without it, keeping every row — a plain
@@ -431,30 +445,31 @@ async def add_leaderboard_post(
     channel_id: int,
     message_id: int,
     render_hash: str = "",
+    week: int = 1,
 ) -> None:
     """Record a posted Squabbit leaderboard for the 4-hour refresh."""
     async with aiosqlite.connect(path) as conn:
         await conn.execute(
             """INSERT OR IGNORE INTO leaderboard_posts
-                 (guild_id, channel_id, message_id, render_hash)
-               VALUES (?, ?, ?, ?)""",
-            (guild_id, channel_id, message_id, render_hash),
+                 (guild_id, channel_id, message_id, render_hash, week)
+               VALUES (?, ?, ?, ?, ?)""",
+            (guild_id, channel_id, message_id, render_hash, week),
         )
         await conn.commit()
 
 
 async def list_leaderboard_posts(
     path: str,
-) -> list[tuple[int, int, int, str]]:
-    """Return (guild_id, channel_id, message_id, render_hash) for every
-    posted leaderboard."""
+) -> list[tuple[int, int, int, str, int]]:
+    """Return (guild_id, channel_id, message_id, render_hash, week)
+    for every posted leaderboard."""
     async with aiosqlite.connect(path) as conn:
         async with conn.execute(
-            "SELECT guild_id, channel_id, message_id, render_hash "
+            "SELECT guild_id, channel_id, message_id, render_hash, week "
             "FROM leaderboard_posts"
         ) as cur:
             rows = await cur.fetchall()
-    return [(row[0], row[1], row[2], row[3]) for row in rows]
+    return [(row[0], row[1], row[2], row[3], row[4]) for row in rows]
 
 
 async def update_leaderboard_render_hash(

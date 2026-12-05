@@ -1,8 +1,10 @@
 """Auto-updating GGA Teams League leaderboard, rendered from Squabbit.
 
-/post-leaderboard (admin only) posts a graphic of the Week 1 team
-standings in the channel where the command is invoked. The image is
-rendered from the live Squabbit spectator page (see
+/post-leaderboard (admin only) posts a graphic of the team standings
+in the channel where the command is invoked, for Week 1 or Week 2
+(default Week 1). Each week has its own live copy per channel — the
+Week 2 post sits alongside the Week 1 post, it never replaces it.
+The image is rendered from the live Squabbit spectator page (see
 src/leaderboard_graphic.py) rather than patched over a static graphic:
 the scores overlap the team logos, so repainting old numbers would
 leave visible patches in the logos. A background loop re-renders the
@@ -11,9 +13,9 @@ when the rendered image is unchanged. /reset-leaderboard (admin only)
 forgets this channel's tracked posts, so a fresh /post-leaderboard
 starts clean — use it after deleting a leaderboard post by hand.
 
-Week 1 constants: a future week changes SQUABBIT_URL, the title in
-src/leaderboard_graphic.py (LEADERBOARD_TITLE), and the drafted
-rosters in src/team_rosters.json together.
+Week 1 is Ozarks National (SQUABBIT_URL); Week 2 is Cliffs
+(SQUABBIT_URL_WEEK2). A future week adds one entry to WEEKS below
+and its matchups/title in src/leaderboard_graphic.py.
 """
 
 import hashlib
@@ -33,15 +35,19 @@ from src import db, leaderboard_graphic
 
 log = logging.getLogger(__name__)
 
-# Squabbit spectator page for the GGA Teams League Week 1 tournament.
-# A future week changes this URL (and the graphic title) together.
+# Squabbit spectator page for the GGA Teams League Week 1 tournament
+# (Ozarks National) and Week 2 (Cliffs).
 SQUABBIT_URL = "https://app.squabbitgolf.com/w/tournament/TCjfYTziE"
+SQUABBIT_URL_WEEK2 = "https://app.squabbitgolf.com/w/tournament/WWlPjwu6vRF"
 
 LEADERBOARD_TITLE = "GGA Teams League · Week 1 — Ozarks National"
+LEADERBOARD_TITLE_WEEK2 = "GGA Teams League · Week 2 — Cliffs"
 
 POST_CONTENT = "**GGA Teams League · Week 1 — Ozarks National**"
+POST_CONTENT_WEEK2 = "**GGA Teams League · Week 2 — Cliffs**"
 
 GRAPHIC_FILENAME = "gga-teams-league-week1.png"
+GRAPHIC_FILENAME_WEEK2 = "gga-teams-league-week2.png"
 
 FETCH_TIMEOUT_SECONDS = 10
 REFRESH_MINUTES = 15
@@ -94,6 +100,33 @@ StandingsRow = tuple[str, Score, Score, Score, tuple[int, int] | None, int]
 # change for a future week.
 MISSING_PLAYER_PENALTIES: dict[str, dict[str, int]] = {
     "Bills": {"Ephraim Israel": 8},
+}
+
+# Per-week board config: the Squabbit page, the post text, the
+# graphic filename, the matchups/header/title, and the
+# missing-player penalties. Week 1 carries the Bills +8 (Ephraim
+# Israel missed the R2 deadline); Week 2 has no penalty.
+WEEKS = {
+    1: {
+        "url": SQUABBIT_URL,
+        "title": LEADERBOARD_TITLE,
+        "post_content": POST_CONTENT,
+        "graphic_filename": GRAPHIC_FILENAME,
+        "matchups": leaderboard_graphic.MATCHUPS,
+        "header_text": leaderboard_graphic.HEADER_TEXT,
+        "graphic_title": leaderboard_graphic.LEADERBOARD_TITLE,
+        "penalties": MISSING_PLAYER_PENALTIES,
+    },
+    2: {
+        "url": SQUABBIT_URL_WEEK2,
+        "title": LEADERBOARD_TITLE_WEEK2,
+        "post_content": POST_CONTENT_WEEK2,
+        "graphic_filename": GRAPHIC_FILENAME_WEEK2,
+        "matchups": leaderboard_graphic.MATCHUPS_WEEK2,
+        "header_text": leaderboard_graphic.HEADER_TEXT_WEEK2,
+        "graphic_title": leaderboard_graphic.LEADERBOARD_TITLE_WEEK2,
+        "penalties": {},
+    },
 }
 
 
@@ -364,85 +397,108 @@ def parse_team_table(
     return standings
 
 
-async def fetch_standings() -> list[StandingsRow]:
-    """Download the Squabbit page and combine its R1/R2 tables."""
+async def fetch_standings(week: int = 1) -> list[StandingsRow]:
+    """Download the week's Squabbit page and combine its R1/R2 tables."""
+    config = WEEKS[week]
     proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
     timeout = aiohttp.ClientTimeout(total=FETCH_TIMEOUT_SECONDS)
     async with aiohttp.ClientSession(timeout=timeout) as session:
         async with session.get(
-            SQUABBIT_URL,
+            config["url"],
             headers={"User-Agent": BROWSER_USER_AGENT},
             proxy=proxy,
         ) as response:
             response.raise_for_status()
             html = await response.text()
-    return parse_team_table(html)
+    return parse_team_table(html, penalties=config["penalties"])
 
 
-def render_graphic(standings: list[StandingsRow]) -> tuple[bytes, str]:
-    """Render the standings to PNG bytes plus their SHA-256 hex digest."""
-    png = leaderboard_graphic.render_leaderboard(standings)
+def render_graphic(
+    standings: list[StandingsRow], week: int = 1
+) -> tuple[bytes, str]:
+    """Render the week's standings to PNG bytes plus their SHA-256 hex
+    digest."""
+    config = WEEKS[week]
+    png = leaderboard_graphic.render_leaderboard(
+        standings,
+        matchups=config["matchups"],
+        header_text=config["header_text"],
+        title=config["graphic_title"],
+    )
     return png, hashlib.sha256(png).hexdigest()
 
 
-def _leaderboard_file(png: bytes) -> discord.File:
-    return discord.File(io.BytesIO(png), filename=GRAPHIC_FILENAME)
+def _leaderboard_file(png: bytes, week: int = 1) -> discord.File:
+    return discord.File(
+        io.BytesIO(png), filename=WEEKS[week]["graphic_filename"]
+    )
 
 
 async def refresh_leaderboard_posts(bot: Any) -> None:
-    """Re-render the graphic and edit every posted copy in place.
+    """Re-render each week's graphic and edit its posted copies in
+    place.
 
     A refresh that renders identical bytes skips the edit. A fetch or
-    render failure logs and skips the tick -- posts are never deleted
-    and nobody is pinged for a failed tick. A post whose message is
-    gone (deleted / no access) has its row removed.
+    render failure logs and skips that week's tick -- posts are never
+    deleted and nobody is pinged for a failed tick. A post whose
+    message is gone (deleted / no access) has its row removed.
     """
-    try:
-        standings = await fetch_standings()
-        png, render_hash = render_graphic(standings)
-    except Exception:
-        log.exception("leaderboard refresh: failed to fetch or render")
-        return
-
-    for guild_id, channel_id, message_id, stored_hash in (
-        await db.list_leaderboard_posts(bot.db_path)
-    ):
-        if stored_hash == render_hash:
+    posts = await db.list_leaderboard_posts(bot.db_path)
+    by_week: dict[int, list] = {}
+    for row in posts:
+        by_week.setdefault(row[4], []).append(row)
+    for week, week_posts in sorted(by_week.items()):
+        if week not in WEEKS:
             continue
         try:
-            channel = bot.get_channel(channel_id)
-            message = await channel.fetch_message(message_id)
+            standings = await fetch_standings(week)
+            png, render_hash = render_graphic(standings, week)
         except Exception:
-            log.warning(
-                "leaderboard refresh: dropping missing post "
-                "guild=%s channel=%s message=%s",
-                guild_id,
-                channel_id,
-                message_id,
+            log.exception(
+                "leaderboard refresh: failed to fetch or render week=%s",
+                week,
             )
-            await db.remove_leaderboard_post(
+            continue
+
+        for guild_id, channel_id, message_id, stored_hash, _ in week_posts:
+            if stored_hash == render_hash:
+                continue
+            try:
+                channel = bot.get_channel(channel_id)
+                message = await channel.fetch_message(message_id)
+            except Exception:
+                log.warning(
+                    "leaderboard refresh: dropping missing post "
+                    "guild=%s channel=%s message=%s",
+                    guild_id,
+                    channel_id,
+                    message_id,
+                )
+                await db.remove_leaderboard_post(
+                    bot.db_path,
+                    guild_id=guild_id,
+                    channel_id=channel_id,
+                    message_id=message_id,
+                )
+                continue
+            try:
+                await message.edit(
+                    content=WEEKS[week]["post_content"],
+                    attachments=[_leaderboard_file(png, week)],
+                )
+            except Exception:
+                log.exception(
+                    "leaderboard refresh: failed to edit message %s",
+                    message_id,
+                )
+                continue
+            await db.update_leaderboard_render_hash(
                 bot.db_path,
                 guild_id=guild_id,
                 channel_id=channel_id,
                 message_id=message_id,
+                render_hash=render_hash,
             )
-            continue
-        try:
-            await message.edit(
-                content=POST_CONTENT, attachments=[_leaderboard_file(png)]
-            )
-        except Exception:
-            log.exception(
-                "leaderboard refresh: failed to edit message %s", message_id
-            )
-            continue
-        await db.update_leaderboard_render_hash(
-            bot.db_path,
-            guild_id=guild_id,
-            channel_id=channel_id,
-            message_id=message_id,
-            render_hash=render_hash,
-        )
 
 
 class LeaderboardCog(commands.Cog):
@@ -466,13 +522,22 @@ class LeaderboardCog(commands.Cog):
     @discord.app_commands.command(
         name="post-leaderboard",
         description=(
-            "Post the live Week 1 leaderboard — it refreshes from "
+            "Post the live Week 1 or 2 leaderboard — refreshes from "
             "Squabbit every 15 minutes (admin only)."
         ),
     )
+    @discord.app_commands.describe(
+        week="Which week's board to post (default Week 1).",
+    )
+    @discord.app_commands.choices(
+        week=[
+            discord.app_commands.Choice(name="Week 1", value=1),
+            discord.app_commands.Choice(name="Week 2", value=2),
+        ]
+    )
     @discord.app_commands.guild_only()
     async def post_leaderboard(
-        self, interaction: discord.Interaction
+        self, interaction: discord.Interaction, week: int = 1
     ) -> None:
         perms = interaction.user.guild_permissions  # type: ignore[union-attr]
         if not (perms.administrator or perms.manage_guild):
@@ -494,14 +559,15 @@ class LeaderboardCog(commands.Cog):
         # respond" even when the post itself would have worked.
         await interaction.response.defer(ephemeral=True)
         log.info(
-            "post-leaderboard: guild=%s channel=%s user=%s",
+            "post-leaderboard: guild=%s channel=%s user=%s week=%s",
             interaction.guild_id,
             interaction.channel.id,  # type: ignore[union-attr]
             interaction.user.id,
+            week,
         )
         try:
-            standings = await fetch_standings()
-            png, render_hash = render_graphic(standings)
+            standings = await fetch_standings(week)
+            png, render_hash = render_graphic(standings, week)
         except Exception:
             log.exception("post-leaderboard: failed to fetch or render")
             await interaction.followup.send(
@@ -514,11 +580,13 @@ class LeaderboardCog(commands.Cog):
         channel = interaction.channel
 
         try:
-            # One live copy per channel: drop this channel's old post first.
-            for guild_id, channel_id, message_id, _ in (
+            # One live copy per channel per week: drop this channel's
+            # old post for this week first. The other week's post
+            # stays untouched.
+            for guild_id, channel_id, message_id, _, post_week in (
                 await db.list_leaderboard_posts(self.bot.db_path)
             ):
-                if channel_id != channel.id:
+                if channel_id != channel.id or post_week != week:
                     continue
                 try:
                     old = await channel.fetch_message(message_id)
@@ -533,7 +601,8 @@ class LeaderboardCog(commands.Cog):
                 )
 
             message = await channel.send(
-                content=POST_CONTENT, file=_leaderboard_file(png)
+                content=WEEKS[week]["post_content"],
+                file=_leaderboard_file(png, week),
             )
             await db.add_leaderboard_post(
                 self.bot.db_path,
@@ -541,6 +610,7 @@ class LeaderboardCog(commands.Cog):
                 channel_id=channel.id,
                 message_id=message.id,
                 render_hash=render_hash,
+                week=week,
             )
         except Exception as exc:
             # Anything failing after the defer used to leave the
@@ -570,13 +640,14 @@ class LeaderboardCog(commands.Cog):
                 pass
             return
         log.info(
-            "post-leaderboard: posted message=%s channel=%s",
+            "post-leaderboard: posted message=%s channel=%s week=%s",
             message.id,
             channel.id,
+            week,
         )
         await interaction.followup.send(
-            "Leaderboard posted -- it refreshes from Squabbit "
-            "about every 15 minutes.",
+            f"Week {week} leaderboard posted -- it refreshes from "
+            "Squabbit about every 15 minutes.",
             ephemeral=True,
         )
 
@@ -618,7 +689,7 @@ class LeaderboardCog(commands.Cog):
             return
         cleared = 0
         failed = 0
-        for guild_id, channel_id, message_id, _ in rows:
+        for guild_id, channel_id, message_id, _, _ in rows:
             if channel_id != channel.id:
                 continue
             # The live message may already be deleted by hand — that
