@@ -79,19 +79,21 @@ Score = str | None
 # (team, r1, r2, total, posted, penalty) — posted is (players posted,
 # roster size) for R2, or None when the team has no drafted roster;
 # penalty is the missing-player strokes added to the team's R2 (0
-# when none). A penalized team stays at its posted count (e.g. 2/3)
-# but its round is final — the penalty closes it.
+# when none). A penalty counts as an entered score, so a penalized
+# team's posted count reads full (e.g. 3/3) and its round is final.
 StandingsRow = tuple[str, Score, Score, Score, tuple[int, int] | None, int]
 
 # Missing-player penalties: team -> player -> strokes added to the
 # team's R2 (singles) score. Cayden 2026-12-04: Ephraim Israel (Bills,
-# B pot) failed to post his R2 round on time, so the Bills take +5 on
-# their singles team score. The posted count stays 2/3 — the graphic
-# marks it red for the missing player — but the penalty closes the
-# Bills' round, so they count as final. The penalty applies while the
-# player hasn't posted; if he posts later, his score replaces it.
+# B pot) failed to post his R2 round on time, so the Bills take +8 on
+# their singles team score (corrected from +5 late the same evening).
+# The penalty counts as the third entered score, so the posted count
+# reads 3/3 — the count symbolizes how many scores have been entered.
+# The penalty applies while the player hasn't posted; if he posts
+# later, his score replaces it. Week 1 only — clear when the rosters
+# change for a future week.
 MISSING_PLAYER_PENALTIES: dict[str, dict[str, int]] = {
-    "Bills": {"Ephraim Israel": 5},
+    "Bills": {"Ephraim Israel": 8},
 }
 
 
@@ -249,11 +251,12 @@ def parse_team_table(
     logged, never fatal — unless MISSING_PLAYER_PENALTIES names that
     player (penalties param, defaults to MISSING_PLAYER_PENALTIES)
     and he is the team's only unposted player: then those strokes
-    are added to the team's R2 and the team counts as final at its
-    posted count (e.g. 2/3 with a red mark on the graphic). A missing
-    player is a no-show only once the rest of the team is done —
-    before that he just hasn't played yet, so the penalty waits. If
-    the player posts later, his score replaces the penalty. Raises
+    are added to the team's R2 and the team counts as final. The
+    penalty counts as that player's entered score, so the posted
+    count reads full (3/3) once it fires. A missing player is a
+    no-show only once the rest of the team is done — before that
+    he just hasn't played yet, so the penalty waits. If the player
+    posts later, his score replaces the penalty. Raises
     ValueError when either table is missing or the scramble table
     has no usable rows. There is deliberately no fallback to the
     Overall table.
@@ -307,6 +310,7 @@ def parse_team_table(
                     missing.append(player)
                 else:
                     posted_scores.append(score)
+            penalty_count = 0
             for player in missing:
                 pen = (penalties or {}).get(team, {}).get(player)
                 # A missing player is a no-show only once the rest of
@@ -322,6 +326,7 @@ def parse_team_table(
                         team,
                     )
                     penalty += pen
+                    penalty_count += 1
                 elif _normalize_name(player) not in player_r2:
                     log.warning(
                         "leaderboard: no Strokeplay row for %s "
@@ -329,7 +334,11 @@ def parse_team_table(
                         player,
                         team,
                     )
-            posted = (len(posted_scores), len(players))
+            # A penalty counts as the penalized player's entered
+            # score, so the posted count reads full (3/3) once it
+            # fires — the count symbolizes how many scores have been
+            # entered.
+            posted = (len(posted_scores) + penalty_count, len(players))
             if posted_scores or penalty:
                 r2_value = sum(posted_scores) + penalty
         if r1_value is None and r2_value is None:

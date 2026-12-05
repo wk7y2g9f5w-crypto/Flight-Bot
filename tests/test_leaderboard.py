@@ -180,7 +180,9 @@ def test_parse_team_table_ignores_unmatched_roster_name():
 def _bills_page(ephraim_r2):
     # The live Week 1 Bills situation (Cayden 2026-12-04): Deetz -9
     # and Almost Neo +16 posted R2; Ephraim Israel (B pot) missed the
-    # deadline, so the Bills take +5 on their singles score.
+    # deadline, so the Bills take +8 on their singles score — and the
+    # penalty counts as the third entered score, so the count reads
+    # 3/3.
     rows = [
         ("1", "Deetz", "-9", "-9", "-18"),
         ("35", "Almost Neo", "-9", "+16", "+7"),
@@ -196,21 +198,20 @@ def _bills_page(ephraim_r2):
 
 
 BILLS_ROSTER = {"Bills": ["Almost Neo", "Deetz", "Ephraim Israel"]}
-BILLS_PENALTIES = {"Bills": {"Ephraim Israel": 5}}
+BILLS_PENALTIES = {"Bills": {"Ephraim Israel": 8}}
 
 
 def test_parse_team_table_applies_missing_player_penalty():
-    # Ephraim never posted, so +5 lands on the Bills' R2: -9 + 16 + 5
-    # = +12, total -9 + 12 = +3. The posted count stays 2/3 — the
-    # penalty does not count as a posted player — but the team is
-    # final, carried by the penalty value.
+    # Ephraim never posted, so +8 lands on the Bills' R2: -9 + 16 + 8
+    # = +15, total -9 + 15 = +6. The penalty counts as the third
+    # entered score, so the count reads 3/3 and the team is final.
     page = _bills_page(ephraim_r2=None)
     assert leaderboard_cog.parse_team_table(
         page, BILLS_ROSTER, BILLS_PENALTIES
-    ) == [("Bills", "-9", "+12", "+3", (2, 3), 5)]
+    ) == [("Bills", "-9", "+15", "+6", (3, 3), 8)]
     # And the live default mapping does the same with no argument.
     assert leaderboard_cog.parse_team_table(page) == [
-        ("Bills", "-9", "+12", "+3", (2, 3), 5)
+        ("Bills", "-9", "+15", "+6", (3, 3), 8)
     ]
 
 
@@ -241,20 +242,26 @@ def test_parse_team_table_penalty_waits_until_sole_holdout():
 
 def test_posted_count_colour_red_for_penalty():
     colour = leaderboard_graphic._posted_count_colour
+    # A short count closed by a penalty still reads red; a penalized
+    # 3/3 reads gold — the penalty is the third entered score.
     assert colour((2, 3), 5) == leaderboard_graphic.RED
+    assert colour((3, 3), 8) == leaderboard_graphic.GOLD
     assert colour((3, 3), 0) == leaderboard_graphic.GOLD
     assert colour((1, 3), 0) == leaderboard_graphic.STATUS_LIGHT
     assert colour((0, 3), 0) == leaderboard_graphic.SUB_GRAY
 
 
 def test_matchup_status_final_with_penalized_team():
-    # A penalized 2/3 team counts as final, so its card reads FINAL
-    # once the opponent is fully posted too.
+    # A penalized 3/3 team counts as final, so its card reads FINAL
+    # once the opponent is fully posted too. A short count closed by
+    # a penalty is final as well.
     status = leaderboard_graphic._matchup_status
     full = ("-11", "-1", "-12", (3, 3), 0)
-    penalized = ("-9", "+12", "+3", (2, 3), 5)
+    penalized = ("-9", "+15", "+6", (3, 3), 8)
     assert status(full, penalized)[0] == "FINAL"
     assert status(penalized, full)[0] == "FINAL"
+    short = ("-9", "+12", "+3", (2, 3), 5)
+    assert status(full, short)[0] == "FINAL"
 
 
 def test_parse_team_table_raises_without_scramble_table():

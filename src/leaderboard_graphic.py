@@ -151,9 +151,9 @@ def _is_leading(total: str, opponent_total: str) -> bool:
 def _is_final(scores) -> bool:
     """True when the team's R2 is final.
 
-    Every rostered player posted, or a missing-player penalty closed
-    the round (the posted count stays short, e.g. 2/3, but the score
-    is final). A partial R2 sum with no penalty is not final.
+    Every rostered player posted — a penalty counts as the penalized
+    player's entered score — or a missing-player penalty closed the
+    round. A partial R2 sum with no penalty is not final.
     """
     posted = scores[3]
     penalty = scores[4]
@@ -165,11 +165,12 @@ def _is_final(scores) -> bool:
 def _posted_count_colour(posted, penalty=0):
     """Colour for the posted count under the R2 score.
 
-    Red when a missing-player penalty closed the round (the count
-    stays short, e.g. 2/3, to show a player never posted); gold
-    3/3 once fully posted; dim 0/3 when nobody has posted yet.
+    Red when a missing-player penalty closed the round at a short
+    count; gold 3/3 once fully posted — a penalty counts as the third
+    entered score, so a penalized 3/3 reads gold like any other final
+    team; dim 0/3 when nobody has posted yet.
     """
-    if penalty:
+    if penalty and posted[0] < posted[1]:
         return RED
     if posted[0] == posted[1]:
         return GOLD
