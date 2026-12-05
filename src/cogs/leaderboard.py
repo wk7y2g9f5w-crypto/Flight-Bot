@@ -76,9 +76,23 @@ BROWSER_USER_AGENT = (
 #       final (Cayden, 2026-12-03).
 # Rows arrive already ranked in Squabbit's order.
 Score = str | None
-# (team, r1, r2, total, posted) — posted is (players posted, roster
-# size) for R2, or None when the team has no drafted roster.
-StandingsRow = tuple[str, Score, Score, Score, tuple[int, int] | None]
+# (team, r1, r2, total, posted, penalty) — posted is (players posted,
+# roster size) for R2, or None when the team has no drafted roster;
+# penalty is the missing-player strokes added to the team's R2 (0
+# when none). A penalized team stays at its posted count (e.g. 2/3)
+# but its round is final — the penalty closes it.
+StandingsRow = tuple[str, Score, Score, Score, tuple[int, int] | None, int]
+
+# Missing-player penalties: team -> player -> strokes added to the
+# team's R2 (singles) score. Cayden 2026-12-04: Ephraim Israel (Bills,
+# B pot) failed to post his R2 round on time, so the Bills take +5 on
+# their singles team score. The posted count stays 2/3 — the graphic
+# marks it red for the missing player — but the penalty closes the
+# Bills' round, so they count as final. The penalty applies while the
+# player hasn't posted; if he posts later, his score replaces it.
+MISSING_PLAYER_PENALTIES: dict[str, dict[str, int]] = {
+    "Bills": {"Ephraim Israel": 5},
+}
 
 
 def _load_rosters() -> dict[str, list[str]]:
@@ -213,7 +227,9 @@ def _table_by_label(
 
 
 def parse_team_table(
-    html: str, rosters: dict[str, list[str]] | None = None
+    html: str,
+    rosters: dict[str, list[str]] | None = None,
+    penalties: dict[str, dict[str, int]] | None = None,
 ) -> list[StandingsRow]:
     """Combine the scramble and strokeplay tables into team standings.
 
@@ -223,18 +239,29 @@ def parse_team_table(
     unless rosters is passed). The "Overall Team Total" table is
     deliberately ignored — it stopped loading scores properly.
     Returns the team rows in scramble-table order, as
-    (team, r1, r2, total, posted) with None for a not-yet-posted score
-    and posted = (players posted, roster size) for R2 (None when the
-    team has no drafted roster).
+    (team, r1, r2, total, posted, penalty) with None for a
+    not-yet-posted score and posted = (players posted, roster size)
+    for R2 (None when the team has no drafted roster); penalty is the
+    missing-player strokes added to R2 (0 when none).
     A team's R2 sums only its posted players (partial sums show);
     it stays blank until at least one of its three posts. A rostered
     name with no matching Strokeplay row counts as not posted and is
-    logged, never fatal. Raises ValueError when either table is
-    missing or the scramble table has no usable rows. There is
-    deliberately no fallback to the Overall table.
+    logged, never fatal — unless MISSING_PLAYER_PENALTIES names that
+    player (penalties param, defaults to MISSING_PLAYER_PENALTIES)
+    and he is the team's only unposted player: then those strokes
+    are added to the team's R2 and the team counts as final at its
+    posted count (e.g. 2/3 with a red mark on the graphic). A missing
+    player is a no-show only once the rest of the team is done —
+    before that he just hasn't played yet, so the penalty waits. If
+    the player posts later, his score replaces the penalty. Raises
+    ValueError when either table is missing or the scramble table
+    has no usable rows. There is deliberately no fallback to the
+    Overall table.
     """
     if rosters is None:
         rosters = TEAM_ROSTERS
+    if penalties is None:
+        penalties = MISSING_PLAYER_PENALTIES
     parser = _TableParser()
     parser.feed(html)
     scramble_rows = _table_by_label(parser, "round 1 scramble")
@@ -265,6 +292,7 @@ def parse_team_table(
         r1_value = _parse_score(cells[2])
         r2_value: int | None = None
         posted: tuple[int, int] | None = None
+        penalty = 0
         players = rosters.get(team)
         if players is None:
             log.warning(
@@ -272,21 +300,38 @@ def parse_team_table(
             )
         else:
             posted_scores: list[int] = []
+            missing: list[str] = []
             for player in players:
                 score = player_r2.get(_normalize_name(player))
                 if score is None:
-                    if _normalize_name(player) not in player_r2:
-                        log.warning(
-                            "leaderboard: no Strokeplay row for %s "
-                            "(team %s); treating R2 as not posted",
-                            player,
-                            team,
-                        )
-                    continue
-                posted_scores.append(score)
+                    missing.append(player)
+                else:
+                    posted_scores.append(score)
+            for player in missing:
+                pen = (penalties or {}).get(team, {}).get(player)
+                # A missing player is a no-show only once the rest of
+                # the team is done — before that he just hasn't played
+                # yet, so the penalty waits. The sole holdout's
+                # penalty closes the team's round.
+                if pen is not None and len(posted_scores) == len(players) - 1:
+                    log.info(
+                        "leaderboard: missing-player penalty +%d "
+                        "for %s (team %s)",
+                        pen,
+                        player,
+                        team,
+                    )
+                    penalty += pen
+                elif _normalize_name(player) not in player_r2:
+                    log.warning(
+                        "leaderboard: no Strokeplay row for %s "
+                        "(team %s); treating R2 as not posted",
+                        player,
+                        team,
+                    )
             posted = (len(posted_scores), len(players))
-            if posted_scores:
-                r2_value = sum(posted_scores)
+            if posted_scores or penalty:
+                r2_value = sum(posted_scores) + penalty
         if r1_value is None and r2_value is None:
             total: Score = None
         elif r1_value is None:
@@ -302,6 +347,7 @@ def parse_team_table(
                 None if r2_value is None else _format_score(r2_value),
                 total,
                 posted,
+                penalty,
             )
         )
     if not standings:

@@ -29,21 +29,22 @@ def fixture_html():
 
 
 # Fixture page rows in Squabbit order:
-# (team, r1, r2, total, posted) with None for a not-yet-posted score
-# and posted = (players posted, roster size) for R2.
+# (team, r1, r2, total, posted, penalty) with None for a not-yet-posted
+# score, posted = (players posted, roster size) for R2, and penalty
+# the missing-player strokes added to R2 (0 when none).
 ROWS = [
-    ("Vikings", "-14", None, "-14", (0, 3)),
-    ("Bears", "-12", None, "-12", (0, 3)),
-    ("Raiders", "-12", None, "-12", (0, 3)),
-    ("Packers", "-11", None, "-11", (0, 3)),
-    ("Colts", "-10", None, "-10", (0, 3)),
-    ("Browns", "-8", None, "-8", (0, 3)),
-    ("Ravens", "-7", None, "-7", (0, 3)),
-    ("Rams", "-5", None, "-5", (0, 3)),
-    ("49ers", None, None, None, (0, 3)),
-    ("Cowboys", None, None, None, (0, 3)),
-    ("Bills", None, None, None, (0, 3)),
-    ("Dolphins", None, None, None, (0, 3)),
+    ("Vikings", "-14", None, "-14", (0, 3), 0),
+    ("Bears", "-12", None, "-12", (0, 3), 0),
+    ("Raiders", "-12", None, "-12", (0, 3), 0),
+    ("Packers", "-11", None, "-11", (0, 3), 0),
+    ("Colts", "-10", None, "-10", (0, 3), 0),
+    ("Browns", "-8", None, "-8", (0, 3), 0),
+    ("Ravens", "-7", None, "-7", (0, 3), 0),
+    ("Rams", "-5", None, "-5", (0, 3), 0),
+    ("49ers", None, None, None, (0, 3), 0),
+    ("Cowboys", None, None, None, (0, 3), 0),
+    ("Bills", None, None, None, (0, 3), 0),
+    ("Dolphins", None, None, None, (0, 3), 0),
 ]
 
 
@@ -56,18 +57,18 @@ ROWS = [
 # table says Packers R2 5 / Tot -6 — that table is ignored, so the
 # parse must NOT return those numbers.
 COMBINED_ROWS = [
-    ("Vikings", "-14", None, "-14", (0, 3)),
-    ("Bears", "-12", None, "-12", (0, 3)),
-    ("Raiders", "-12", None, "-12", (0, 3)),
-    ("Packers", "-11", "-1", "-12", (3, 3)),
-    ("Colts", "-10", None, "-10", (0, 3)),
-    ("Browns", "-8", None, "-8", (0, 3)),
-    ("Ravens", "-7", None, "-7", (0, 3)),
-    ("Rams", "-5", "+5", "E", (2, 3)),
-    ("49ers", None, None, None, (0, 3)),
-    ("Cowboys", None, None, None, (0, 3)),
-    ("Bills", None, None, None, (0, 3)),
-    ("Dolphins", None, None, None, (0, 3)),
+    ("Vikings", "-14", None, "-14", (0, 3), 0),
+    ("Bears", "-12", None, "-12", (0, 3), 0),
+    ("Raiders", "-12", None, "-12", (0, 3), 0),
+    ("Packers", "-11", "-1", "-12", (3, 3), 0),
+    ("Colts", "-10", None, "-10", (0, 3), 0),
+    ("Browns", "-8", None, "-8", (0, 3), 0),
+    ("Ravens", "-7", None, "-7", (0, 3), 0),
+    ("Rams", "-5", "+5", "E", (2, 3), 0),
+    ("49ers", None, None, None, (0, 3), 0),
+    ("Cowboys", None, None, None, (0, 3), 0),
+    ("Bills", None, None, None, (0, 3), 0),
+    ("Dolphins", None, None, None, (0, 3), 0),
 ]
 
 
@@ -134,7 +135,7 @@ def test_parse_team_table_finds_tables_by_label_when_reordered():
         ("scramble-id", "Round 1 Scramble", scramble),
     )
     assert leaderboard_cog.parse_team_table(page) == [
-        ("Packers", "-11", "-1", "-12", (3, 3)),
+        ("Packers", "-11", "-1", "-12", (3, 3), 0),
     ]
 
 
@@ -152,7 +153,7 @@ def test_parse_team_table_shows_partial_sum_when_one_of_three_posts():
         ("strokeplay-id", "Strokeplay", strokeplay),
     )
     assert leaderboard_cog.parse_team_table(page) == [
-        ("Vikings", "-14", "-3", "-17", (1, 3)),
+        ("Vikings", "-14", "-3", "-17", (1, 3), 0),
     ]
 
 
@@ -172,8 +173,88 @@ def test_parse_team_table_ignores_unmatched_roster_name():
     )
     rosters = {"Packers": ["Bushido", "gazpotts1035", "Nobody Here"]}
     assert leaderboard_cog.parse_team_table(page, rosters) == [
-        ("Packers", "-11", "-1", "-12", (2, 3)),
+        ("Packers", "-11", "-1", "-12", (2, 3), 0),
     ]
+
+
+def _bills_page(ephraim_r2):
+    # The live Week 1 Bills situation (Cayden 2026-12-04): Deetz -9
+    # and Almost Neo +16 posted R2; Ephraim Israel (B pot) missed the
+    # deadline, so the Bills take +5 on their singles score.
+    rows = [
+        ("1", "Deetz", "-9", "-9", "-18"),
+        ("35", "Almost Neo", "-9", "+16", "+7"),
+    ]
+    if ephraim_r2 is not None:
+        rows.append(("T14", "Ephraim Israel", "-9", ephraim_r2, "-9"))
+    strokeplay = _team_table(rows)
+    scramble = _team_table([("T6", "Bills", "-9", "-", "-9")])
+    return _format_page(
+        ("scramble-id", "Round 1 Scramble", scramble),
+        ("strokeplay-id", "Strokeplay", strokeplay),
+    )
+
+
+BILLS_ROSTER = {"Bills": ["Almost Neo", "Deetz", "Ephraim Israel"]}
+BILLS_PENALTIES = {"Bills": {"Ephraim Israel": 5}}
+
+
+def test_parse_team_table_applies_missing_player_penalty():
+    # Ephraim never posted, so +5 lands on the Bills' R2: -9 + 16 + 5
+    # = +12, total -9 + 12 = +3. The posted count stays 2/3 — the
+    # penalty does not count as a posted player — but the team is
+    # final, carried by the penalty value.
+    page = _bills_page(ephraim_r2=None)
+    assert leaderboard_cog.parse_team_table(
+        page, BILLS_ROSTER, BILLS_PENALTIES
+    ) == [("Bills", "-9", "+12", "+3", (2, 3), 5)]
+    # And the live default mapping does the same with no argument.
+    assert leaderboard_cog.parse_team_table(page) == [
+        ("Bills", "-9", "+12", "+3", (2, 3), 5)
+    ]
+
+
+def test_parse_team_table_penalty_drops_when_player_posts():
+    # If Ephraim posts late (+3), his score replaces the penalty:
+    # R2 -9 + 16 + 3 = +10, total +1, 3/3, no penalty.
+    page = _bills_page(ephraim_r2="+3")
+    assert leaderboard_cog.parse_team_table(
+        page, BILLS_ROSTER, BILLS_PENALTIES
+    ) == [("Bills", "-9", "+10", "+1", (3, 3), 0)]
+
+
+def test_parse_team_table_penalty_waits_until_sole_holdout():
+    # Almost Neo hasn't posted either, so Ephraim is not the sole
+    # holdout yet — the penalty waits and the Bills stay 1/3 at R2 -9.
+    strokeplay = _team_table([
+        ("1", "Deetz", "-9", "-9", "-18"),
+    ])
+    scramble = _team_table([("T6", "Bills", "-9", "-", "-9")])
+    page = _format_page(
+        ("scramble-id", "Round 1 Scramble", scramble),
+        ("strokeplay-id", "Strokeplay", strokeplay),
+    )
+    assert leaderboard_cog.parse_team_table(
+        page, BILLS_ROSTER, BILLS_PENALTIES
+    ) == [("Bills", "-9", "-9", "-18", (1, 3), 0)]
+
+
+def test_posted_count_colour_red_for_penalty():
+    colour = leaderboard_graphic._posted_count_colour
+    assert colour((2, 3), 5) == leaderboard_graphic.RED
+    assert colour((3, 3), 0) == leaderboard_graphic.GOLD
+    assert colour((1, 3), 0) == leaderboard_graphic.STATUS_LIGHT
+    assert colour((0, 3), 0) == leaderboard_graphic.SUB_GRAY
+
+
+def test_matchup_status_final_with_penalized_team():
+    # A penalized 2/3 team counts as final, so its card reads FINAL
+    # once the opponent is fully posted too.
+    status = leaderboard_graphic._matchup_status
+    full = ("-11", "-1", "-12", (3, 3), 0)
+    penalized = ("-9", "+12", "+3", (2, 3), 5)
+    assert status(full, penalized)[0] == "FINAL"
+    assert status(penalized, full)[0] == "FINAL"
 
 
 def test_parse_team_table_raises_without_scramble_table():
@@ -240,7 +321,7 @@ def test_parse_team_table_reports_no_roster_as_unknown_count():
         ("strokeplay-id", "Strokeplay", strokeplay),
     )
     assert leaderboard_cog.parse_team_table(page, {}) == [
-        ("Vikings", "-14", None, "-14", None),
+        ("Vikings", "-14", None, "-14", None, 0),
     ]
 
 
@@ -264,21 +345,23 @@ def test_render_is_deterministic():
 
 def test_render_changes_when_standings_change():
     changed = [list(r) for r in ROWS]
-    changed[8] = ("49ers", "-9", None, "-9", (0, 3))
+    changed[8] = ("49ers", "-9", None, "-9", (0, 3), 0)
     assert leaderboard_graphic.render_leaderboard(
         [tuple(r) for r in changed]
     ) != leaderboard_graphic.render_leaderboard(ROWS)
 
 
 def test_render_handles_blank_teams():
-    blank = [(name, None, None, None, (0, 3)) for name, _, _, _, _ in ROWS]
+    blank = [(name, None, None, None, (0, 3), 0)
+             for name, _, _, _, _, _ in ROWS]
     png = leaderboard_graphic.render_leaderboard(blank)
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
 
 
 def test_render_handles_partial_scores():
-    partial = [("Vikings", "-14", "-2", "-16", (1, 3))] + [
-        (name, None, None, None, (0, 3)) for name, _, _, _, _ in ROWS[1:]
+    partial = [("Vikings", "-14", "-2", "-16", (1, 3), 0)] + [
+        (name, None, None, None, (0, 3), 0)
+        for name, _, _, _, _, _ in ROWS[1:]
     ]
     png = leaderboard_graphic.render_leaderboard(partial)
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
@@ -287,11 +370,13 @@ def test_render_handles_partial_scores():
 def test_render_changes_when_only_the_count_changes():
     # A player posting (count 1/3 -> 2/3) with the same summed score
     # still repaints — otherwise the board would never show progress.
-    one_posted = [("Vikings", "-14", "-2", "-16", (1, 3))] + [
-        (name, None, None, None, (0, 3)) for name, _, _, _, _ in ROWS[1:]
+    one_posted = [("Vikings", "-14", "-2", "-16", (1, 3), 0)] + [
+        (name, None, None, None, (0, 3), 0)
+        for name, _, _, _, _, _ in ROWS[1:]
     ]
-    two_posted = [("Vikings", "-14", "-2", "-16", (2, 3))] + [
-        (name, None, None, None, (0, 3)) for name, _, _, _, _ in ROWS[1:]
+    two_posted = [("Vikings", "-14", "-2", "-16", (2, 3), 0)] + [
+        (name, None, None, None, (0, 3), 0)
+        for name, _, _, _, _, _ in ROWS[1:]
     ]
     assert leaderboard_graphic.render_leaderboard(
         one_posted
@@ -302,15 +387,15 @@ def test_matchup_status_needs_full_posting_for_final():
     # A partial R2 sum is a number, not a final score — the card must
     # not say FINAL while either team still has players to play.
     status = leaderboard_graphic._matchup_status
-    full = ("-14", "-1", "-15", (3, 3))
-    partial = ("-14", "-1", "-15", (1, 3))
+    full = ("-14", "-1", "-15", (3, 3), 0)
+    partial = ("-14", "-1", "-15", (1, 3), 0)
     assert status(full, full)[0] == "FINAL"
     assert status(full, partial)[0] == "2ND HALF"
     assert status(partial, partial)[0] == "2ND HALF"
-    assert status(("-14", "-", "-14", (0, 3)),
-                  ("-12", "-", "-12", (0, 3)))[0] == "HALFTIME"
-    assert status(("-", "-", "-", (0, 3)),
-                  ("-12", "-", "-12", (0, 3)))[0] == "1ST HALF"
+    assert status(("-14", "-", "-14", (0, 3), 0),
+                  ("-12", "-", "-12", (0, 3), 0))[0] == "HALFTIME"
+    assert status(("-", "-", "-", (0, 3), 0),
+                  ("-12", "-", "-12", (0, 3), 0))[0] == "1ST HALF"
 
 
 def test_render_tolerates_a_missing_team():
