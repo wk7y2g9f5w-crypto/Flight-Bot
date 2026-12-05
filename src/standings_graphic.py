@@ -7,10 +7,12 @@ record and current win/loss streak. No total column (removed
 2026-12-03 at Cayden's ask) — totals still order each division
 behind the scenes, but W-L sorts first once games finalize.
 
-W-L and streak come from finalized games only. Week 1 R2 is final,
-but every record is still 0-0 and every streak blank — the weekly
-game formats are unpicked, so no W-L is defined yet. Within a
-division, teams sort by wins (most first), then by season total, low
+W-L and streak come from finalized games only. Each week, every
+team plays the one opponent in its scoreboard matchup card, and the
+better (lower) total wins — 6 winners and 6 losers a week (Cayden
+2026-12-04). Records are W-L-T: a tied matchup gives both teams a
+tie (0-0-1) and a T1 streak. Within a division, teams sort by wins
+(most first), then ties (most first), then by season total, low
 first; teams with no score yet sit at the bottom.
 """
 import io
@@ -26,6 +28,7 @@ from src.leaderboard_graphic import (
     DIVIDER,
     GOLD,
     HEADER_GRAY,
+    MATCHUPS,
     W,
     _background,
     _draw_segments,
@@ -113,20 +116,64 @@ def _paste_logo_dim(img, abbr, cx, cy):
 
 
 def _wins(record: str) -> int:
-    """Wins from a "W-L" record, 0 when it cannot be read."""
+    """Wins from a "W-L" or "W-L-T" record, 0 when it cannot be read."""
     try:
         return int(record.split("-")[0])
     except (ValueError, AttributeError):
         return 0
 
 
+def _ties(record: str) -> int:
+    """Ties from a "W-L-T" record, 0 for a plain "W-L" record."""
+    try:
+        parts = record.split("-")
+        return int(parts[2]) if len(parts) > 2 else 0
+    except (ValueError, AttributeError):
+        return 0
+
+
+def records_from_matchups(totals: dict) -> tuple[dict, dict]:
+    """(records, streaks) for one week from matchup totals.
+
+    totals maps team name -> total score string ("-14", "E", "+6",
+    or None when not posted). Each scoreboard matchup card is one
+    game: the better (lower) total wins, an equal total ties. A win
+    is 1-0-0 / W1, a loss 0-1-0 / L1, a tie 0-0-1 / T1. A matchup
+    with an unposted total is undecided and leaves both teams
+    without a record for the week.
+    """
+    records: dict[str, str] = {}
+    streaks: dict[str, str] = {}
+    for (home, *_), (away, *_) in MATCHUPS:
+        # home/away are the team names (the tuple unpacks them);
+        # a missing or None total is unposted — _parse_score only
+        # takes strings, so normalize to "-" first.
+        home_total = _parse_score(totals.get(home) or "-")
+        away_total = _parse_score(totals.get(away) or "-")
+        if home_total is None or away_total is None:
+            continue
+        if home_total == away_total:
+            records[home] = records[away] = "0-0-1"
+            streaks[home] = streaks[away] = "T1"
+        else:
+            winner, loser = (
+                (home, away)
+                if home_total < away_total
+                else (away, home)
+            )
+            records[winner], streaks[winner] = "1-0-0", "W1"
+            records[loser], streaks[loser] = "0-1-0", "L1"
+    return records, streaks
+
+
 def _sorted_division(teams, by_name, records):
-    """Teams sorted by wins (most first), then season total, low
-    first; unposted totals last."""
+    """Teams sorted by wins (most first), then ties (most first),
+    then season total, low first; unposted totals last."""
     def key(team):
         total = _parse_score(by_name.get(team[0], ("-", "-", "-"))[2])
         return (
-            -_wins(records.get(team[0], "0-0")),
+            -_wins(records.get(team[0], "0-0-0")),
+            -_ties(records.get(team[0], "0-0-0")),
             total is None,
             total if total is not None else 0,
         )
@@ -213,7 +260,7 @@ def _draw_division_card(img, draw, x0, y0, division, teams, by_name,
             x0,
             y0 + ROW_TOPS[index],
             team,
-            records.get(team[0], "0-0"),
+            records.get(team[0], "0-0-0"),
             streaks.get(team[0], "—"),
         )
 
