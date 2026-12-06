@@ -1022,8 +1022,9 @@ def test_init_db_adds_week_column_to_old_db(db_path):
 def test_week2_rosters_carry_caydens_swaps():
     # Cayden 2026-12-06, Week 2 onward only: Raiders — Azmonsoon
     # in, SandTrap out; Packers — BigDawgMike in, Mike Roberts
-    # (TGC Harley) out. Dolphins already carry P_Lottery. Week 1's
-    # rosters are frozen, so nothing else moves.
+    # (TGC Harley) out; Cowboys — Hulk31 in, Hulk0331 (Fatboy)
+    # out. Dolphins already carry P_Lottery. Week 1's rosters
+    # are frozen, so nothing else moves.
     rosters1 = leaderboard_cog.TEAM_ROSTERS
     rosters2 = leaderboard_cog.TEAM_ROSTERS_WEEK2
     assert len(rosters2) == 12
@@ -1031,9 +1032,11 @@ def test_week2_rosters_carry_caydens_swaps():
     assert all(len(players) == 3 for players in rosters2.values())
     assert rosters2["Raiders"] == ["Alumec", "Azmonsoon", "Gtimes2"]
     assert rosters2["Packers"] == ["Bushido", "gazpotts1035", "BigDawgMike"]
+    assert rosters2["Cowboys"] == ["Storey", "Bdog420.2022", "Hulk31"]
+    assert rosters1["Cowboys"] == ["Storey", "Bdog420.2022", "Hulk0331"]
     assert rosters2["Dolphins"] == ["theTank1027", "P_Lottery", "Rappinrabai89"]
     for team in rosters1:
-        if team not in ("Raiders", "Packers"):
+        if team not in ("Raiders", "Packers", "Cowboys"):
             assert rosters2[team] == rosters1[team], team
     # The week's config points at its own rosters.
     assert leaderboard_cog.WEEKS[1]["rosters"] is rosters1
