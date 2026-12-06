@@ -1021,22 +1021,29 @@ def test_init_db_adds_week_column_to_old_db(db_path):
 
 def test_week2_rosters_carry_caydens_swaps():
     # Cayden 2026-12-06, Week 2 onward only: Raiders — Azmonsoon
-    # in, SandTrap out; Packers — BigDawgMike in, Mike Roberts
-    # (TGC Harley) out; Cowboys — Hulk31 in, Hulk0331 (Fatboy)
-    # out. Dolphins already carry P_Lottery. Week 1's rosters
-    # are frozen, so nothing else moves.
+    # in, SandTrap out; Cowboys — Hulk31 in, Hulk0331 (Fatboy)
+    # out. Dolphins already carry P_Lottery. Two name changes are
+    # for the graphic: Mike Roberts is the Squabbit name for the
+    # Packers C slot (shown as TGC Harley on the Week 1 graphic;
+    # Cayden called him BigDawgMike in his Week 2 message), so
+    # Week 2 Packers now match Week 1; Banana Man is the Squabbit
+    # name for the Colts B slot (shown as HwSvEnY10 on the
+    # graphic), already in both files.
     rosters1 = leaderboard_cog.TEAM_ROSTERS
     rosters2 = leaderboard_cog.TEAM_ROSTERS_WEEK2
     assert len(rosters2) == 12
     assert set(rosters2) == set(rosters1)
     assert all(len(players) == 3 for players in rosters2.values())
     assert rosters2["Raiders"] == ["Alumec", "Azmonsoon", "Gtimes2"]
-    assert rosters2["Packers"] == ["Bushido", "gazpotts1035", "BigDawgMike"]
+    assert rosters1["Packers"] == ["Bushido", "gazpotts1035", "Mike Roberts"]
+    assert rosters2["Packers"] == ["Bushido", "gazpotts1035", "Mike Roberts"]
     assert rosters2["Cowboys"] == ["Storey", "Bdog420.2022", "Hulk31"]
     assert rosters1["Cowboys"] == ["Storey", "Bdog420.2022", "Hulk0331"]
     assert rosters2["Dolphins"] == ["theTank1027", "P_Lottery", "Rappinrabai89"]
+    assert rosters1["Colts"] == ["Big O NC", "Banana Man", "MayorNX"]
+    assert rosters2["Colts"] == ["Big O NC", "Banana Man", "MayorNX"]
     for team in rosters1:
-        if team not in ("Raiders", "Packers", "Cowboys"):
+        if team not in ("Raiders", "Cowboys"):
             assert rosters2[team] == rosters1[team], team
     # The week's config points at its own rosters.
     assert leaderboard_cog.WEEKS[1]["rosters"] is rosters1
@@ -1045,8 +1052,12 @@ def test_week2_rosters_carry_caydens_swaps():
 
 def test_rosters_are_per_week():
     # The same page parses differently under each week's rosters:
-    # Week 1 sums SandTrap (+18) and Mike Roberts (+5); Week 2
-    # sums their replacements Azmonsoon (-2) and BigDawgMike (-3).
+    # Week 1 sums SandTrap (+18); Week 2 sums his replacement
+    # Azmonsoon (-2). The Packers are the same both weeks now —
+    # Mike Roberts is the Squabbit name for the Packers C slot
+    # (shown as TGC Harley on the Week 1 graphic, BigDawgMike in
+    # Cayden's Week 2 message), so Week 2 matches his +5 and
+    # ignores the stray BigDawgMike row.
     # (The R2 values are the live Week 1 scores for the players
     # who posted; the replacements' scores are made up for the
     # test — neither has posted on Squabbit yet.)
@@ -1078,5 +1089,5 @@ def test_rosters_are_per_week():
         page, leaderboard_cog.TEAM_ROSTERS_WEEK2
     ) == [
         ("Raiders", "-12", "+4", "-8", (3, 3), 0),
-        ("Packers", "-11", "-2", "-13", (3, 3), 0),
+        ("Packers", "-11", "+6", "-5", (3, 3), 0),
     ]
