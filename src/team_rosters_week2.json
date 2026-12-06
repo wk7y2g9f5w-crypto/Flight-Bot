@@ -1,0 +1,65 @@
+{
+  "_comment": "Week 2 GGA Team League rosters. Week 1 rosters live in team_rosters.json and stay frozen (Week 1 is final). Week 2 swaps, Cayden 2026-12-06: Raiders \u2014 Azmonsoon in, SandTrap out (removed entirely); Packers \u2014 BigDawgMike in, Mike Roberts (TGC Harley) out. Dolphins already carry P_Lottery (since 2026-12-04). The bot sums each team's R2 from its three players' Strokeplay scores, so these names must match the Squabbit player names.",
+  "teams": {
+    "49ers": [
+      "Eggsiethered",
+      "Bill Whitacre",
+      "Fullerbigjay"
+    ],
+    "Bears": [
+      "Dislord",
+      "Mkey44",
+      "Tom Hiensch"
+    ],
+    "Bills": [
+      "Almost Neo",
+      "Deetz",
+      "Ephraim Israel"
+    ],
+    "Browns": [
+      "GoofyNr1",
+      "therick1313",
+      "Phenominon Skies"
+    ],
+    "Colts": [
+      "Big O NC",
+      "Banana Man",
+      "MayorNX"
+    ],
+    "Cowboys": [
+      "Storey",
+      "Bdog420.2022",
+      "Hulk0331"
+    ],
+    "Dolphins": [
+      "theTank1027",
+      "P_Lottery",
+      "Rappinrabai89"
+    ],
+    "Packers": [
+      "Bushido",
+      "gazpotts1035",
+      "BigDawgMike"
+    ],
+    "Raiders": [
+      "Alumec",
+      "Azmonsoon",
+      "Gtimes2"
+    ],
+    "Rams": [
+      "Baron Von Chippy",
+      "WaterBoy",
+      "BillyB"
+    ],
+    "Ravens": [
+      "Desparaux",
+      "G00dkn1ght",
+      "Ozzy"
+    ],
+    "Vikings": [
+      "Stoogetime",
+      "Haske",
+      "Super.Dew"
+    ]
+  }
+}

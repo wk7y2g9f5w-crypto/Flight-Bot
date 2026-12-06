@@ -102,37 +102,9 @@ MISSING_PLAYER_PENALTIES: dict[str, dict[str, int]] = {
     "Bills": {"Ephraim Israel": 8},
 }
 
-# Per-week board config: the Squabbit page, the post text, the
-# graphic filename, the matchups/header/title, and the
-# missing-player penalties. Week 1 carries the Bills +8 (Ephraim
-# Israel missed the R2 deadline); Week 2 has no penalty.
-WEEKS = {
-    1: {
-        "url": SQUABBIT_URL,
-        "title": LEADERBOARD_TITLE,
-        "post_content": POST_CONTENT,
-        "graphic_filename": GRAPHIC_FILENAME,
-        "matchups": leaderboard_graphic.MATCHUPS,
-        "header_text": leaderboard_graphic.HEADER_TEXT,
-        "graphic_title": leaderboard_graphic.LEADERBOARD_TITLE,
-        "penalties": MISSING_PLAYER_PENALTIES,
-    },
-    2: {
-        "url": SQUABBIT_URL_WEEK2,
-        "title": LEADERBOARD_TITLE_WEEK2,
-        "post_content": POST_CONTENT_WEEK2,
-        "graphic_filename": GRAPHIC_FILENAME_WEEK2,
-        "matchups": leaderboard_graphic.MATCHUPS_WEEK2,
-        "header_text": leaderboard_graphic.HEADER_TEXT_WEEK2,
-        "graphic_title": leaderboard_graphic.LEADERBOARD_TITLE_WEEK2,
-        "penalties": {},
-    },
-}
-
-
-def _load_rosters() -> dict[str, list[str]]:
-    """Load the Week 1 drafted rosters (team -> its 3 players)."""
-    path = Path(__file__).resolve().parent.parent / "team_rosters.json"
+def _load_rosters(filename: str) -> dict[str, list[str]]:
+    """Load a drafted-rosters file (team -> its 3 players)."""
+    path = Path(__file__).resolve().parent.parent / filename
     with path.open() as f:
         data = json.load(f)
     teams = data["teams"]
@@ -144,7 +116,43 @@ def _load_rosters() -> dict[str, list[str]]:
 
 
 # Team -> its three drafted players, loaded once at import.
-TEAM_ROSTERS = _load_rosters()
+# Week 1's rosters stay frozen (Week 1 is final); Week 2's carry
+# Cayden's 2026-12-06 swaps.
+TEAM_ROSTERS = _load_rosters("team_rosters.json")
+TEAM_ROSTERS_WEEK2 = _load_rosters("team_rosters_week2.json")
+
+
+# Per-week board config: the Squabbit page, the post text, the
+# graphic filename, the matchups/header/title, the rosters, and the
+# missing-player penalties. Week 1 carries the Bills +8 (Ephraim
+# Israel missed the R2 deadline); Week 2 has no penalty. The
+# rosters are per-week too: Week 1's are frozen (Week 1 is final),
+# Week 2 carries Cayden's 2026-12-06 swaps (Raiders: Azmonsoon in,
+# SandTrap out; Packers: BigDawgMike in, Mike Roberts out).
+WEEKS = {
+    1: {
+        "url": SQUABBIT_URL,
+        "title": LEADERBOARD_TITLE,
+        "post_content": POST_CONTENT,
+        "graphic_filename": GRAPHIC_FILENAME,
+        "matchups": leaderboard_graphic.MATCHUPS,
+        "header_text": leaderboard_graphic.HEADER_TEXT,
+        "graphic_title": leaderboard_graphic.LEADERBOARD_TITLE,
+        "rosters": TEAM_ROSTERS,
+        "penalties": MISSING_PLAYER_PENALTIES,
+    },
+    2: {
+        "url": SQUABBIT_URL_WEEK2,
+        "title": LEADERBOARD_TITLE_WEEK2,
+        "post_content": POST_CONTENT_WEEK2,
+        "graphic_filename": GRAPHIC_FILENAME_WEEK2,
+        "matchups": leaderboard_graphic.MATCHUPS_WEEK2,
+        "header_text": leaderboard_graphic.HEADER_TEXT_WEEK2,
+        "graphic_title": leaderboard_graphic.LEADERBOARD_TITLE_WEEK2,
+        "rosters": TEAM_ROSTERS_WEEK2,
+        "penalties": {},
+    },
+}
 
 
 def _normalize_name(name: str) -> str:
@@ -410,7 +418,11 @@ async def fetch_standings(week: int = 1) -> list[StandingsRow]:
         ) as response:
             response.raise_for_status()
             html = await response.text()
-    return parse_team_table(html, penalties=config["penalties"])
+    return parse_team_table(
+        html,
+        rosters=config["rosters"],
+        penalties=config["penalties"],
+    )
 
 
 def render_graphic(
