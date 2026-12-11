@@ -1106,16 +1106,16 @@ def fixture_html_week3():
 
 
 def test_week3_matchups_match_complete_schedule():
-    # Cayden's complete 12-week schedule, 2026-12-11, and his
-    # confirmation that Week 3 is Packers vs Steelers even though
-    # Squabbit still lists the Steelers as Ravens.
+    # Cayden's complete 12-week schedule, 2026-12-11. It still
+    # says Steelers, but Cayden confirmed the team changed to the
+    # Ravens, so Week 3 is Packers vs Ravens.
     assert [
         (home[0], away[0])
         for home, away in leaderboard_graphic.MATCHUPS_WEEK3
     ] == [
         ("Bears", "Rams"),
         ("Vikings", "Raiders"),
-        ("Packers", "Steelers"),
+        ("Packers", "Ravens"),
         ("49ers", "Browns"),
         ("Cowboys", "Bills"),
         ("Dolphins", "Colts"),
@@ -1125,9 +1125,7 @@ def test_week3_matchups_match_complete_schedule():
         for home, away in leaderboard_graphic.MATCHUPS_WEEK3
         for team in (home[0], away[0])
     ]
-    assert sorted(teams) == sorted(
-        ["Steelers" if name == "Ravens" else name for name, *_ in ROWS]
-    )
+    assert sorted(teams) == sorted(name for name, *_ in ROWS)
 
 
 def test_week3_config_and_rosters():
@@ -1138,15 +1136,8 @@ def test_week3_config_and_rosters():
     assert config["graphic_title"] == "TE ARAI NORTH"
     assert config["penalties"] == {}
     assert config["rosters"] is leaderboard_cog.TEAM_ROSTERS_WEEK3
-    assert config["team_aliases"] == {"Ravens": "Steelers"}
+    assert config["rosters"] == leaderboard_cog.TEAM_ROSTERS_WEEK2
     assert config["rosters"] is not leaderboard_cog.TEAM_ROSTERS_WEEK2
-    assert config["rosters"]["Steelers"] == (
-        leaderboard_cog.TEAM_ROSTERS_WEEK2["Ravens"]
-    )
-    assert "Ravens" not in config["rosters"]
-    for team, players in leaderboard_cog.TEAM_ROSTERS_WEEK2.items():
-        if team != "Ravens":
-            assert config["rosters"][team] == players
     assert config["rosters"]["Cowboys"] == [
         "Storey", "Bdog420.2022", "Hulk0331",
     ]
@@ -1164,12 +1155,9 @@ def test_parse_and_render_week3_page(fixture_html_week3):
         fixture_html_week3,
         rosters=leaderboard_cog.TEAM_ROSTERS_WEEK3,
         penalties={},
-        team_aliases=leaderboard_cog.WEEKS[3]["team_aliases"],
     )
     assert len(rows) == 12
-    assert {row[0] for row in rows} == {
-        "Steelers" if name == "Ravens" else name for name, *_ in ROWS
-    }
+    assert {row[0] for row in rows} == {name for name, *_ in ROWS}
     assert all(row[1:] == (None, None, None, (0, 3), 0) for row in rows)
     png, _ = leaderboard_cog.render_graphic(rows, week=3)
     assert png[:8] == b"\x89PNG\r\n\x1a\n"

@@ -1,5 +1,5 @@
 {
-  "_comment": "Week 3 GGA Team League rosters, carried forward from Week 2 on 2026-12-11 and checked against the Squabbit Te Arai North page: all 36 rostered players are listed, including Hulk0331 as the Cowboys third player. SandTrap also appears on Squabbit as a stray and is deliberately not rostered, so his scores do not count. Names must match Squabbit. Cayden confirmed Week 3 is Packers vs Steelers; Squabbit still lists the Steelers as Ravens, so the Week 3 config aliases Ravens to Steelers before roster lookup.",
+  "_comment": "Week 3 GGA Team League rosters, carried forward from Week 2 on 2026-12-11 and checked against the Squabbit Te Arai North page: all 36 rostered players are listed, including Hulk0331 as the Cowboys third player. SandTrap also appears on Squabbit as a stray and is deliberately not rostered, so his scores do not count. Names must match Squabbit.",
   "teams": {
     "49ers": [
       "Eggsiethered",
@@ -51,7 +51,7 @@
       "WaterBoy",
       "BillyB"
     ],
-    "Steelers": [
+    "Ravens": [
       "Desparaux",
       "G00dkn1ght",
       "Ozzy"
