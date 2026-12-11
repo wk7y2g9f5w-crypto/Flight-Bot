@@ -41,6 +41,21 @@ MATCHUPS_WEEK2 = [
 HEADER_TEXT_WEEK2 = "GGA TEAMS LEAGUE · WEEK 2"
 LEADERBOARD_TITLE_WEEK2 = "CLIFFS"
 
+# Week 3 — Te Arai North. Pairings from Cayden's complete 12-week
+# schedule (2026-12-11). That schedule calls the Ravens the Steelers:
+# its Week 1 Rams and Week 2 Bills opponents match the Ravens'
+# actual boards exactly, and Squabbit has Ravens, not Steelers.
+MATCHUPS_WEEK3 = [
+    (("Bears", "GNC NORTH", "CHI"), ("Rams", "GNC WEST", "LAR")),
+    (("Vikings", "GNC NORTH", "MIN"), ("Raiders", "GAC EAST", "LV")),
+    (("Packers", "GNC NORTH", "GB"), ("Ravens", "GAC NORTH", "BAL")),
+    (("49ers", "GNC WEST", "SF"), ("Browns", "GAC NORTH", "CLE")),
+    (("Cowboys", "GNC WEST", "DAL"), ("Bills", "GAC EAST", "BUF")),
+    (("Dolphins", "GAC EAST", "MIA"), ("Colts", "GAC NORTH", "IND")),
+]
+HEADER_TEXT_WEEK3 = "GGA TEAMS LEAGUE · WEEK 3"
+LEADERBOARD_TITLE_WEEK3 = "TE ARAI NORTH"
+
 # (home, away): (team name, conference, ESPN logo abbreviation).
 MATCHUPS = [
     (("Bears", "GNC NORTH", "CHI"), ("Browns", "GAC NORTH", "CLE")),

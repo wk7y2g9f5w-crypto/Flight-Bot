@@ -1,9 +1,10 @@
 """Auto-updating GGA Teams League leaderboard, rendered from Squabbit.
 
 /post-leaderboard (admin only) posts a graphic of the team standings
-in the channel where the command is invoked, for Week 1 or Week 2
-(default Week 1). Each week has its own live copy per channel — the
-Week 2 post sits alongside the Week 1 post, it never replaces it.
+in the channel where the command is invoked, for Week 1, 2, or 3
+(default Week 1). Each week has its own live copy per channel — a
+later week's post sits alongside the earlier posts, never replacing
+them.
 The image is rendered from the live Squabbit spectator page (see
 src/leaderboard_graphic.py) rather than patched over a static graphic:
 the scores overlap the team logos, so repainting old numbers would
@@ -14,7 +15,8 @@ forgets this channel's tracked posts, so a fresh /post-leaderboard
 starts clean — use it after deleting a leaderboard post by hand.
 
 Week 1 is Ozarks National (SQUABBIT_URL); Week 2 is Cliffs
-(SQUABBIT_URL_WEEK2). A future week adds one entry to WEEKS below
+(SQUABBIT_URL_WEEK2); Week 3 is Te Arai North
+(SQUABBIT_URL_WEEK3). A future week adds one entry to WEEKS below
 and its matchups/title in src/leaderboard_graphic.py.
 """
 
@@ -35,19 +37,23 @@ from src import db, leaderboard_graphic
 
 log = logging.getLogger(__name__)
 
-# Squabbit spectator page for the GGA Teams League Week 1 tournament
-# (Ozarks National) and Week 2 (Cliffs).
+# Squabbit spectator pages for the GGA Teams League Week 1
+# (Ozarks National), Week 2 (Cliffs), and Week 3 (Te Arai North).
 SQUABBIT_URL = "https://app.squabbitgolf.com/w/tournament/TCjfYTziE"
 SQUABBIT_URL_WEEK2 = "https://app.squabbitgolf.com/w/tournament/WWlPjwu6vRF"
+SQUABBIT_URL_WEEK3 = "https://app.squabbitgolf.com/w/tournament/pX2uYMyE0Ia"
 
 LEADERBOARD_TITLE = "GGA Teams League · Week 1 — Ozarks National"
 LEADERBOARD_TITLE_WEEK2 = "GGA Teams League · Week 2 — Cliffs"
+LEADERBOARD_TITLE_WEEK3 = "GGA Teams League · Week 3 — Te Arai North"
 
 POST_CONTENT = "**GGA Teams League · Week 1 — Ozarks National**"
 POST_CONTENT_WEEK2 = "**GGA Teams League · Week 2 — Cliffs**"
+POST_CONTENT_WEEK3 = "**GGA Teams League · Week 3 — Te Arai North**"
 
 GRAPHIC_FILENAME = "gga-teams-league-week1.png"
 GRAPHIC_FILENAME_WEEK2 = "gga-teams-league-week2.png"
+GRAPHIC_FILENAME_WEEK3 = "gga-teams-league-week3.png"
 
 FETCH_TIMEOUT_SECONDS = 10
 REFRESH_MINUTES = 15
@@ -117,18 +123,19 @@ def _load_rosters(filename: str) -> dict[str, list[str]]:
 
 # Team -> its three drafted players, loaded once at import.
 # Week 1's rosters stay frozen (Week 1 is final); Week 2's carry
-# Cayden's 2026-12-06 swaps.
+# Cayden's 2026-12-06 swaps and the 2026-12-11 Hulk0331 correction;
+# Week 3 starts from those current rosters in its own file.
 TEAM_ROSTERS = _load_rosters("team_rosters.json")
 TEAM_ROSTERS_WEEK2 = _load_rosters("team_rosters_week2.json")
+TEAM_ROSTERS_WEEK3 = _load_rosters("team_rosters_week3.json")
 
 
 # Per-week board config: the Squabbit page, the post text, the
 # graphic filename, the matchups/header/title, the rosters, and the
 # missing-player penalties. Week 1 carries the Bills +8 (Ephraim
-# Israel missed the R2 deadline); Week 2 has no penalty. The
-# rosters are per-week too: Week 1's are frozen (Week 1 is final),
-# Week 2 carries Cayden's 2026-12-06 swaps (Raiders: Azmonsoon in,
-# SandTrap out; Packers: BigDawgMike in, Mike Roberts out).
+# Israel missed the R2 deadline); Weeks 2 and 3 have no penalty.
+# The rosters are per-week too: Week 1's are frozen, Week 2 carries
+# the current teams, and Week 3 starts from Week 2 in its own file.
 WEEKS = {
     1: {
         "url": SQUABBIT_URL,
@@ -150,6 +157,17 @@ WEEKS = {
         "header_text": leaderboard_graphic.HEADER_TEXT_WEEK2,
         "graphic_title": leaderboard_graphic.LEADERBOARD_TITLE_WEEK2,
         "rosters": TEAM_ROSTERS_WEEK2,
+        "penalties": {},
+    },
+    3: {
+        "url": SQUABBIT_URL_WEEK3,
+        "title": LEADERBOARD_TITLE_WEEK3,
+        "post_content": POST_CONTENT_WEEK3,
+        "graphic_filename": GRAPHIC_FILENAME_WEEK3,
+        "matchups": leaderboard_graphic.MATCHUPS_WEEK3,
+        "header_text": leaderboard_graphic.HEADER_TEXT_WEEK3,
+        "graphic_title": leaderboard_graphic.LEADERBOARD_TITLE_WEEK3,
+        "rosters": TEAM_ROSTERS_WEEK3,
         "penalties": {},
     },
 }
@@ -534,7 +552,7 @@ class LeaderboardCog(commands.Cog):
     @discord.app_commands.command(
         name="post-leaderboard",
         description=(
-            "Post the live Week 1 or 2 leaderboard — refreshes from "
+            "Post the live Week 1, 2, or 3 leaderboard — refreshes from "
             "Squabbit every 15 minutes (admin only)."
         ),
     )
@@ -545,6 +563,7 @@ class LeaderboardCog(commands.Cog):
         week=[
             discord.app_commands.Choice(name="Week 1", value=1),
             discord.app_commands.Choice(name="Week 2", value=2),
+            discord.app_commands.Choice(name="Week 3", value=3),
         ]
     )
     @discord.app_commands.guild_only()

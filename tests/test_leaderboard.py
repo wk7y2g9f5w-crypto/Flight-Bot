@@ -1093,3 +1093,87 @@ def test_rosters_are_per_week():
         ("Raiders", "-12", "+4", "-8", (3, 3), 0),
         ("Packers", "-11", "+6", "-5", (3, 3), 0),
     ]
+
+
+# --- Week 3 board ---
+
+
+@pytest.fixture()
+def fixture_html_week3():
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "fixtures", "squabbit_week3.html")) as f:
+        return f.read()
+
+
+def test_week3_matchups_match_complete_schedule():
+    # Cayden's complete 12-week schedule, 2026-12-11. It calls the
+    # Ravens the Steelers; that team's Week 1 Rams and Week 2 Bills
+    # opponents match the actual Ravens boards, and Squabbit lists
+    # Ravens, so Week 3 is Packers vs Ravens.
+    assert [
+        (home[0], away[0])
+        for home, away in leaderboard_graphic.MATCHUPS_WEEK3
+    ] == [
+        ("Bears", "Rams"),
+        ("Vikings", "Raiders"),
+        ("Packers", "Ravens"),
+        ("49ers", "Browns"),
+        ("Cowboys", "Bills"),
+        ("Dolphins", "Colts"),
+    ]
+    teams = [
+        team
+        for home, away in leaderboard_graphic.MATCHUPS_WEEK3
+        for team in (home[0], away[0])
+    ]
+    assert sorted(teams) == sorted(name for name, *_ in ROWS)
+
+
+def test_week3_config_and_rosters():
+    config = leaderboard_cog.WEEKS[3]
+    assert config["url"].endswith("/pX2uYMyE0Ia")
+    assert config["matchups"] is leaderboard_graphic.MATCHUPS_WEEK3
+    assert config["header_text"] == "GGA TEAMS LEAGUE · WEEK 3"
+    assert config["graphic_title"] == "TE ARAI NORTH"
+    assert config["penalties"] == {}
+    assert config["rosters"] is leaderboard_cog.TEAM_ROSTERS_WEEK3
+    assert config["rosters"] == leaderboard_cog.TEAM_ROSTERS_WEEK2
+    assert config["rosters"] is not leaderboard_cog.TEAM_ROSTERS_WEEK2
+    assert config["rosters"]["Cowboys"] == [
+        "Storey", "Bdog420.2022", "Hulk0331",
+    ]
+    assert "SandTrap" not in {
+        player
+        for players in config["rosters"].values()
+        for player in players
+    }
+
+
+def test_parse_and_render_week3_page(fixture_html_week3):
+    # Live page captured 2026-12-11, before Week 3 starts: all 12
+    # teams present, every score unposted, no penalty.
+    rows = leaderboard_cog.parse_team_table(
+        fixture_html_week3,
+        rosters=leaderboard_cog.TEAM_ROSTERS_WEEK3,
+        penalties={},
+    )
+    assert len(rows) == 12
+    assert {row[0] for row in rows} == {name for name, *_ in ROWS}
+    assert all(row[1:] == (None, None, None, (0, 3), 0) for row in rows)
+    png, _ = leaderboard_cog.render_graphic(rows, week=3)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    from PIL import Image
+
+    assert Image.open(io.BytesIO(png)).size == (1290, 1613)
+    assert png != leaderboard_cog.render_graphic(rows, week=2)[0]
+
+
+def test_post_leaderboard_offers_week3():
+    command = leaderboard_cog.LeaderboardCog.post_leaderboard
+    assert len(command.description) <= 100
+    week = next(p for p in command.parameters if p.name == "week")
+    assert [(choice.name, choice.value) for choice in week.choices] == [
+        ("Week 1", 1),
+        ("Week 2", 2),
+        ("Week 3", 3),
+    ]
