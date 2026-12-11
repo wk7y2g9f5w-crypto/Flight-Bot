@@ -1,5 +1,6 @@
 """Season standings board — same theme as the Week 1 leaderboard."""
 from src import standings_graphic as standings
+from src.leaderboard_graphic import MATCHUPS, MATCHUPS_WEEK2
 
 ROWS = [
     ("1", "Vikings", "-14", "-", "-14"),
@@ -158,3 +159,114 @@ def test_render_accepts_wlt_records():
     png = standings.render_standings(ROWS, records, streaks)
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
     assert png != standings.render_standings(ROWS)
+
+
+# Week 2 final at Cliffs, checked live 2026-12-11. Cayden ruled
+# Hulk0331's posted +10 counts for the Cowboys, making them -26
+# rather than the bot roster's incomplete -36.
+WEEK2_TOTALS = {
+    "Vikings": "-24",
+    "Bears": "-10",
+    "Raiders": "-22",
+    "Packers": "-12",
+    "Colts": "-27",
+    "49ers": "-18",
+    "Cowboys": "-26",
+    "Bills": "-17",
+    "Browns": "-17",
+    "Ravens": "-7",
+    "Rams": "-6",
+    "Dolphins": "-29",
+}
+
+SEASON_TOTALS_AFTER_WEEK2 = {
+    "Vikings": "-24",
+    "Bears": "-24",
+    "Raiders": "-10",
+    "Packers": "-17",
+    "Colts": "-39",
+    "49ers": "-24",
+    "Cowboys": "-42",
+    "Bills": "-11",
+    "Browns": "-20",
+    "Ravens": "-13",
+    "Rams": "E",
+    "Dolphins": "-30",
+}
+
+
+def test_season_records_after_week2():
+    records, streaks = standings.season_records([
+        (WEEK1_TOTALS, MATCHUPS),
+        (WEEK2_TOTALS, MATCHUPS_WEEK2),
+    ])
+    assert records == {
+        "Bears": "1-1-0",
+        "Vikings": "1-1-0",
+        "Packers": "1-1-0",
+        "Browns": "0-2-0",
+        "Ravens": "1-1-0",
+        "Colts": "2-0-0",
+        "Cowboys": "1-1-0",
+        "49ers": "2-0-0",
+        "Rams": "0-2-0",
+        "Bills": "1-1-0",
+        "Dolphins": "1-1-0",
+        "Raiders": "1-1-0",
+    }
+    assert streaks == {
+        "Bears": "L1",
+        "Vikings": "W1",
+        "Packers": "L1",
+        "Browns": "L2",
+        "Ravens": "L1",
+        "Colts": "W2",
+        "Cowboys": "L1",
+        "49ers": "W2",
+        "Rams": "L2",
+        "Bills": "W1",
+        "Dolphins": "W1",
+        "Raiders": "W1",
+    }
+
+
+def test_week2_division_order_uses_season_totals():
+    records, _ = standings.season_records([
+        (WEEK1_TOTALS, MATCHUPS),
+        (WEEK2_TOTALS, MATCHUPS_WEEK2),
+    ])
+    by_name = {
+        team: ("-", "-", total)
+        for team, total in SEASON_TOTALS_AFTER_WEEK2.items()
+    }
+    ordered = {
+        division: [
+            team[0]
+            for team in standings._sorted_division(teams, by_name, records)
+        ]
+        for division, teams in standings.DIVISIONS
+    }
+    assert ordered == {
+        # Bears and Vikings are both 1-1 at -24; listed order breaks
+        # the exact tie behind the scenes.
+        "GNC NORTH": ["Bears", "Vikings", "Packers"],
+        "GAC NORTH": ["Colts", "Ravens", "Browns"],
+        "GNC WEST": ["49ers", "Cowboys", "Rams"],
+        "GAC EAST": ["Dolphins", "Bills", "Raiders"],
+    }
+
+
+def test_render_accepts_later_week_subline():
+    rows = [
+        ("", team, "-", "-", total)
+        for team, total in SEASON_TOTALS_AFTER_WEEK2.items()
+    ]
+    records, streaks = standings.season_records([
+        (WEEK1_TOTALS, MATCHUPS),
+        (WEEK2_TOTALS, MATCHUPS_WEEK2),
+    ])
+    png = standings.render_standings(
+        rows, records, streaks, subline="WEEK 2 · CLIFFS · FINAL"
+    )
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    assert png != standings.render_standings(rows, records, streaks)

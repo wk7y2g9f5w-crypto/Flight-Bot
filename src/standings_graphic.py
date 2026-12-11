@@ -132,11 +132,12 @@ def _ties(record: str) -> int:
         return 0
 
 
-def records_from_matchups(totals: dict) -> tuple[dict, dict]:
+def records_from_matchups(totals: dict, matchups=None) -> tuple[dict, dict]:
     """(records, streaks) for one week from matchup totals.
 
     totals maps team name -> total score string ("-14", "E", "+6",
-    or None when not posted). Each scoreboard matchup card is one
+    or None when not posted). matchups defaults to Week 1's pairings;
+    later weeks pass their own. Each scoreboard matchup card is one
     game: the better (lower) total wins, an equal total ties. A win
     is 1-0-0 / W1, a loss 0-1-0 / L1, a tie 0-0-1 / T1. A matchup
     with an unposted total is undecided and leaves both teams
@@ -144,7 +145,7 @@ def records_from_matchups(totals: dict) -> tuple[dict, dict]:
     """
     records: dict[str, str] = {}
     streaks: dict[str, str] = {}
-    for (home, *_), (away, *_) in MATCHUPS:
+    for (home, *_), (away, *_) in MATCHUPS if matchups is None else matchups:
         # home/away are the team names (the tuple unpacks them);
         # a missing or None total is unposted — _parse_score only
         # takes strings, so normalize to "-" first.
@@ -163,6 +164,34 @@ def records_from_matchups(totals: dict) -> tuple[dict, dict]:
             )
             records[winner], streaks[winner] = "1-0-0", "W1"
             records[loser], streaks[loser] = "0-1-0", "L1"
+    return records, streaks
+
+
+def season_records(weeks) -> tuple[dict, dict]:
+    """Cumulative (records, streaks) from finalized weeks in order.
+
+    weeks is an iterable of (totals, matchups), oldest first. An
+    undecided matchup adds no result and does not break a team's
+    streak; only finalized games count.
+    """
+    teams = [team[0] for _, division in DIVISIONS for team in division]
+    counts = {team: {"W": 0, "L": 0, "T": 0} for team in teams}
+    current: dict[str, tuple[str, int]] = {}
+    for totals, matchups in weeks:
+        _, weekly_streaks = records_from_matchups(totals, matchups)
+        for team, streak in weekly_streaks.items():
+            result = streak[0]
+            counts.setdefault(team, {"W": 0, "L": 0, "T": 0})[result] += 1
+            previous, length = current.get(team, ("", 0))
+            current[team] = (result, length + 1 if previous == result else 1)
+    records = {
+        team: f"{count['W']}-{count['L']}-{count['T']}"
+        for team, count in counts.items()
+    }
+    streaks = {
+        team: f"{result}{length}"
+        for team, (result, length) in current.items()
+    }
     return records, streaks
 
 
@@ -265,13 +294,15 @@ def _draw_division_card(img, draw, x0, y0, division, teams, by_name,
         )
 
 
-def render_standings(rows, records=None, streaks=None) -> bytes:
+def render_standings(rows, records=None, streaks=None, subline=None) -> bytes:
     """Render the season standings graphic as PNG bytes.
 
-    rows are Squabbit team rows: (rank, name, R1, R2, total). records
-    maps team name -> "W-L-T" and streaks maps team name -> "W1"/"L2"/"T1"/"—";
-    both default to 0-0 / blank. The render is deterministic — same
-    standings, same bytes.
+    rows are team rows: (rank, name, R1, R2, total); for a multi-week
+    board, total is the season total used behind the scenes to order
+    tied records. records maps team name -> "W-L-T" and streaks maps
+    team name -> "W1"/"L2"/"T1"/"—"; both default to 0-0 / blank.
+    subline overrides the Week 1 line for later weeks. The render is
+    deterministic — same standings, same bytes.
     """
     by_name = {name: (r1, r2, tot) for _, name, r1, r2, tot in rows}
     records = records or {}
@@ -303,7 +334,8 @@ def render_standings(rows, records=None, streaks=None) -> bytes:
     week_final = all(r2 != "-" for _, _, _, r2, _ in rows)
     draw.text(
         (W // 2, 222),
-        SUBLINE_PREFIX + ("FINAL" if week_final else "IN PROGRESS"),
+        subline
+        or SUBLINE_PREFIX + ("FINAL" if week_final else "IN PROGRESS"),
         font=_font_semibold(24),
         fill=HEADER_GRAY,
         anchor="ma",

@@ -1021,8 +1021,10 @@ def test_init_db_adds_week_column_to_old_db(db_path):
 
 def test_week2_rosters_carry_caydens_swaps():
     # Cayden 2026-12-06, Week 2 onward only: Raiders — Azmonsoon
-    # in, SandTrap out; Cowboys — Hulk31 in, Hulk0331 (Fatboy)
-    # out. Dolphins already carry P_Lottery. Two name changes are
+    # in, SandTrap out. Cowboys correction 2026-12-11: Hulk
+    # (Squabbit Hulk0331) is the third player from now on, and any
+    # scores he posts count. Dolphins already carry P_Lottery.
+    # Two name changes are
     # for the graphic: Mike Roberts is the Squabbit name for the
     # Packers C slot (shown as TGC Harley on the Week 1 graphic;
     # Cayden called him BigDawgMike in his Week 2 message), so
@@ -1037,13 +1039,13 @@ def test_week2_rosters_carry_caydens_swaps():
     assert rosters2["Raiders"] == ["Alumec", "Azmonsoon", "Gtimes2"]
     assert rosters1["Packers"] == ["Bushido", "gazpotts1035", "Mike Roberts"]
     assert rosters2["Packers"] == ["Bushido", "gazpotts1035", "Mike Roberts"]
-    assert rosters2["Cowboys"] == ["Storey", "Bdog420.2022", "Hulk31"]
+    assert rosters2["Cowboys"] == ["Storey", "Bdog420.2022", "Hulk0331"]
     assert rosters1["Cowboys"] == ["Storey", "Bdog420.2022", "Hulk0331"]
     assert rosters2["Dolphins"] == ["theTank1027", "P_Lottery", "Rappinrabai89"]
     assert rosters1["Colts"] == ["Big O NC", "Banana Man", "MayorNX"]
     assert rosters2["Colts"] == ["Big O NC", "Banana Man", "MayorNX"]
     for team in rosters1:
-        if team not in ("Raiders", "Cowboys"):
+        if team != "Raiders":
             assert rosters2[team] == rosters1[team], team
     # The week's config points at its own rosters.
     assert leaderboard_cog.WEEKS[1]["rosters"] is rosters1
