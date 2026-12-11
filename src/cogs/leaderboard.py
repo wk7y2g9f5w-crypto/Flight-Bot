@@ -169,6 +169,9 @@ WEEKS = {
         "graphic_title": leaderboard_graphic.LEADERBOARD_TITLE_WEEK3,
         "rosters": TEAM_ROSTERS_WEEK3,
         "penalties": {},
+        # Cayden 2026-12-11: Week 3 is Packers vs Steelers.
+        # Squabbit still calls the Steelers the Ravens.
+        "team_aliases": {"Ravens": "Steelers"},
     },
 }
 
@@ -291,6 +294,7 @@ def parse_team_table(
     html: str,
     rosters: dict[str, list[str]] | None = None,
     penalties: dict[str, dict[str, int]] | None = None,
+    team_aliases: dict[str, str] | None = None,
 ) -> list[StandingsRow]:
     """Combine the scramble and strokeplay tables into team standings.
 
@@ -299,6 +303,8 @@ def parse_team_table(
     "Strokeplay" table, using the drafted rosters (TEAM_ROSTERS
     unless rosters is passed). The "Overall Team Total" table is
     deliberately ignored — it stopped loading scores properly.
+    team_aliases maps a Squabbit team name to the board's name
+    (Week 3: Ravens -> Steelers) before roster lookup.
     Returns the team rows in scramble-table order, as
     (team, r1, r2, total, posted, penalty) with None for a
     not-yet-posted score and posted = (players posted, roster size)
@@ -350,6 +356,7 @@ def parse_team_table(
         team = cells[1]
         if not team or team.lower() == "name":
             continue
+        team = (team_aliases or {}).get(team, team)
         r1 = None if cells[2] == "-" else cells[2]
         r1_value = _parse_score(cells[2])
         r2_value: int | None = None
@@ -440,6 +447,7 @@ async def fetch_standings(week: int = 1) -> list[StandingsRow]:
         html,
         rosters=config["rosters"],
         penalties=config["penalties"],
+        team_aliases=config.get("team_aliases"),
     )
 
 
