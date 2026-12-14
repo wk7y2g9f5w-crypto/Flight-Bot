@@ -38,6 +38,7 @@ from src.leaderboard_graphic import (
     _load_font,
     _parse_score,
     _load_logo,
+    _matchup_status,
 )
 
 HEADER_TEXT = "GGA TEAMS LEAGUE · SEASON STANDINGS"
@@ -165,6 +166,37 @@ def records_from_matchups(totals: dict, matchups=None) -> tuple[dict, dict]:
             records[winner], streaks[winner] = "1-0-0", "W1"
             records[loser], streaks[loser] = "0-1-0", "L1"
     return records, streaks
+
+
+def final_matchup_totals(rows, matchups) -> dict:
+    """Totals for FINAL matchups only, from live scoreboard rows.
+
+    rows are (team, R1, R2, total, posted, penalty), None for an
+    unposted score. A matchup counts only when the scoreboard card
+    itself says FINAL — both scrambles in and both teams fully
+    posted in R2 (a missing-player penalty closes a round) — so a
+    live or partial score can never move a record. This is the one
+    gate between live scores and season_records, shared by the
+    standings sheet and the live scoreboard.
+    """
+    by_name = {
+        name: (
+            r1 if r1 is not None else "-",
+            r2 if r2 is not None else "-",
+            tot if tot is not None else "-",
+            posted,
+            penalty,
+        )
+        for name, r1, r2, tot, posted, penalty in rows
+    }
+    totals = {}
+    for home, away in matchups:
+        home_scores = by_name.get(home[0], ("-", "-", "-", None, 0))
+        away_scores = by_name.get(away[0], ("-", "-", "-", None, 0))
+        if _matchup_status(home_scores, away_scores)[0] == "FINAL":
+            totals[home[0]] = home_scores[2]
+            totals[away[0]] = away_scores[2]
+    return totals
 
 
 def season_records(weeks) -> tuple[dict, dict]:

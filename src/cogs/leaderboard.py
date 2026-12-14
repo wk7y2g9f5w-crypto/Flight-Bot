@@ -17,7 +17,10 @@ starts clean — use it after deleting a leaderboard post by hand.
 Week 1 is Ozarks National (SQUABBIT_URL); Week 2 is Cliffs
 (SQUABBIT_URL_WEEK2); Week 3 is Te Arai North
 (SQUABBIT_URL_WEEK3). A future week adds one entry to WEEKS below
-and its matchups/title in src/leaderboard_graphic.py.
+and its matchups/title in src/leaderboard_graphic.py. Each team
+name carries its current W-L-T record underneath, computed by the
+season standings logic (src/standings_graphic.py) from FINAL
+matchups only, so the board and the standings sheet always agree.
 """
 
 import hashlib
@@ -33,7 +36,7 @@ import aiohttp
 import discord
 from discord.ext import commands, tasks
 
-from src import db, leaderboard_graphic
+from src import db, leaderboard_graphic, standings_graphic
 
 log = logging.getLogger(__name__)
 
@@ -443,17 +446,51 @@ async def fetch_standings(week: int = 1) -> list[StandingsRow]:
     )
 
 
+async def fetch_records(
+    week: int, current: list[StandingsRow]
+) -> dict[str, str]:
+    """Current W-L-T record per team, from the standings sheet logic.
+
+    Every week up to and including this one is run through
+    standings_graphic.final_matchup_totals + season_records — the
+    exact source the season standings sheet uses — so the scoreboard
+    can never disagree with it. Only FINAL matchups count: a team
+    carries the record it entered the week with while its game is
+    live, and the record moves only when that matchup goes final.
+    Earlier weeks are fetched fresh from Squabbit each tick, so a
+    corrected score or a newly finalized week flows through on its
+    own; nothing is hardcoded per week.
+    """
+    weeks = []
+    for earlier in sorted(w for w in WEEKS if w < week):
+        rows = await fetch_standings(earlier)
+        matchups = WEEKS[earlier]["matchups"]
+        weeks.append(
+            (standings_graphic.final_matchup_totals(rows, matchups), matchups)
+        )
+    matchups = WEEKS[week]["matchups"]
+    weeks.append(
+        (standings_graphic.final_matchup_totals(current, matchups), matchups)
+    )
+    records, _streaks = standings_graphic.season_records(weeks)
+    return records
+
+
 def render_graphic(
-    standings: list[StandingsRow], week: int = 1
+    standings: list[StandingsRow],
+    week: int = 1,
+    records: dict[str, str] | None = None,
 ) -> tuple[bytes, str]:
     """Render the week's standings to PNG bytes plus their SHA-256 hex
-    digest."""
+    digest. records is fetch_records' W-L-T map, drawn right under
+    each team name; without it every team reads 0-0-0."""
     config = WEEKS[week]
     png = leaderboard_graphic.render_leaderboard(
         standings,
         matchups=config["matchups"],
         header_text=config["header_text"],
         title=config["graphic_title"],
+        records=records,
     )
     return png, hashlib.sha256(png).hexdigest()
 
@@ -482,7 +519,8 @@ async def refresh_leaderboard_posts(bot: Any) -> None:
             continue
         try:
             standings = await fetch_standings(week)
-            png, render_hash = render_graphic(standings, week)
+            records = await fetch_records(week, standings)
+            png, render_hash = render_graphic(standings, week, records)
         except Exception:
             log.exception(
                 "leaderboard refresh: failed to fetch or render week=%s",
@@ -598,7 +636,8 @@ class LeaderboardCog(commands.Cog):
         )
         try:
             standings = await fetch_standings(week)
-            png, render_hash = render_graphic(standings, week)
+            records = await fetch_records(week, standings)
+            png, render_hash = render_graphic(standings, week, records)
         except Exception:
             log.exception("post-leaderboard: failed to fetch or render")
             await interaction.followup.send(

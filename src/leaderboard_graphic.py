@@ -322,7 +322,7 @@ def _paste_logo(img, abbr, cx, cy, box=LOGO_BOX):
     )
 
 
-def _draw_team_row(img, draw, x0, name_top, team, scores, opponent_total):
+def _draw_team_row(img, draw, x0, name_top, team, scores, opponent_total, record="0-0-0"):
     name, conf, abbr = team
     r1, r2, tot, posted, penalty = scores
     # Logo at full size underneath the team name (drawn first, so the
@@ -341,12 +341,27 @@ def _draw_team_row(img, draw, x0, name_top, team, scores, opponent_total):
         fill=WHITE,
         anchor="lt",
     )
+    # Current W-L-T record (the standings sheet's format) right
+    # under the team name, then the conference (Cayden, 2026-12-14).
+    # A dark halo keeps both readable over the logo.
+    record_font = _font_bold(30)
     draw.text(
-        (x0 + 58, name_top + 44),
-        conf,
+        (x0 + 58, name_top + 46),
+        record,
+        font=record_font,
+        fill=STATUS_LIGHT,
+        anchor="lt",
+        stroke_width=2,
+        stroke_fill=CARD_FILL,
+    )
+    draw.text(
+        (x0 + 66 + record_font.getlength(record), name_top + 50),
+        f"\u00b7  {conf}",
         font=_font_medium(20),
         fill=CONF_GRAY,
         anchor="lt",
+        stroke_width=2,
+        stroke_fill=CARD_FILL,
     )
     mid_y = name_top + 20
     # R1/R2 sit over the logo, so they get a dark halo to stay readable.
@@ -387,7 +402,7 @@ def _draw_team_row(img, draw, x0, name_top, team, scores, opponent_total):
     )
 
 
-def _draw_card(img, draw, x0, y0, home, away, by_name):
+def _draw_card(img, draw, x0, y0, home, away, by_name, records=None):
     home_scores = by_name.get(home[0], ("-", "-", "-", None, 0))
     away_scores = by_name.get(away[0], ("-", "-", "-", None, 0))
     draw.rounded_rectangle(
@@ -449,11 +464,14 @@ def _draw_card(img, draw, x0, y0, home, away, by_name):
         fill=DIVIDER,
         width=2,
     )
+    records = records or {}
     _draw_team_row(
-        img, draw, x0, y0 + 129, home, home_scores, away_scores[2]
+        img, draw, x0, y0 + 129, home, home_scores, away_scores[2],
+        records.get(home[0], "0-0-0"),
     )
     _draw_team_row(
-        img, draw, x0, y0 + 268, away, away_scores, home_scores[2]
+        img, draw, x0, y0 + 268, away, away_scores, home_scores[2],
+        records.get(away[0], "0-0-0"),
     )
 
 
@@ -463,6 +481,7 @@ def render_leaderboard(
     header_text=None,
     title=None,
     footer_segments=None,
+    records=None,
 ) -> bytes:
     """Render the leaderboard graphic as PNG bytes.
 
@@ -473,7 +492,10 @@ def render_leaderboard(
     deterministic — same standings, same bytes — so callers can skip
     re-posting when nothing changed. matchups, header_text, title
     and footer_segments default to the Week 1 board; pass the Week 2
-    constants for a later week's board.
+    constants for a later week's board. records maps team name to
+    its current "W-L-T" record from the season standings logic,
+    drawn right under the team name; a team with no record yet
+    reads 0-0-0, exactly as on the standings sheet.
     """
     matchups = MATCHUPS if matchups is None else matchups
     header_text = HEADER_TEXT if header_text is None else header_text
@@ -517,7 +539,7 @@ def render_leaderboard(
     for index, (home, away) in enumerate(matchups):
         x0 = CARD_LEFT_X if index % 2 == 0 else CARD_RIGHT_X
         y0 = CARD_Y[index // 2]
-        _draw_card(img, draw, x0, y0, home, away, by_name)
+        _draw_card(img, draw, x0, y0, home, away, by_name, records)
     _draw_segments(
         draw, W // 2, 1548, footer_segments, _font_semibold(34)
     )
