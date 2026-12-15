@@ -1,0 +1,105 @@
+"""Tests for The Masters @ Muirfield Top 20 leaderboard."""
+import asyncio
+import hashlib
+import io
+
+import pytest
+from PIL import Image
+
+from src import db, masters_graphic
+from src.cogs import masters as masters_cog
+
+ROWS = [
+    ("1", "Alumec", ("-5", "-4", "-2"), "-11"),
+    ("T2", "Baron Von Chippy", ("-3", "-3", "-3"), "-9"),
+    ("T2", "G00dkn1ght", ("-4", "-3", "-2"), "-9"),
+    ("4", "Andrew Storey", ("-6", None, None), "-6"),
+    ("-", "Bushido", (None, None, None), None),
+]
+
+HTML = (
+    "<table>"
+    "<tr><th>#</th><th>Name</th><th>R1</th><th>R2</th><th>R3</th>"
+    "<th>Tot</th></tr>"
+    "<tr><td>-</td><td>Zed</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>"
+    "<tr><td>-</td><td>Amy</td><td>-5</td><td>-4</td><td>-2</td><td>-11</td></tr>"
+    "<tr><td>-</td><td>Bo</td><td>-3</td><td>-3</td><td>-3</td><td>-9</td></tr>"
+    "<tr><td>-</td><td>Cy</td><td>-4</td><td>-3</td><td>-2</td><td>-9</td></tr>"
+    "<tr><td>DNF</td><td>Dan</td><td>-6</td><td>-6</td><td>-6</td><td>-18</td></tr>"
+    "<tr><td>-</td><td>Ed</td><td>E</td><td>-</td><td>-</td><td>E</td></tr>"
+    "</table>"
+)
+
+
+def test_parse_rounds_sort_ties_dnf_unposted():
+    assert masters_cog.parse_masters_table(HTML) == [
+        ("1", "Amy", ("-5", "-4", "-2"), "-11"),
+        ("T2", "Bo", ("-3", "-3", "-3"), "-9"),
+        ("T2", "Cy", ("-4", "-3", "-2"), "-9"),
+        ("4", "Ed", ("E", None, None), "E"),
+        ("-", "Zed", (None, None, None), None),
+    ]
+
+
+def test_parse_missing_round_column_and_no_table():
+    html = ("<table><tr><th>#</th><th>Name</th><th>R1</th><th>Tot</th></tr>"
+            "<tr><td>1</td><td>Amy</td><td>-5</td><td>-5</td></tr></table>")
+    assert masters_cog.parse_masters_table(html) == [
+        ("1", "Amy", ("-5", None, None), "-5")]
+    with pytest.raises(ValueError, match="no masters table"):
+        masters_cog.parse_masters_table("<table><tr><td>hi</td></tr></table>")
+
+
+def test_top20_cap():
+    rows = "".join(
+        f"<tr><td>-</td><td>P{i}</td><td>-1</td><td>-</td><td>-</td>"
+        f"<td>{i - 25}</td></tr>" for i in range(30))
+    html = ("<table><tr><th>#</th><th>Name</th><th>R1</th><th>R2</th>"
+            f"<th>R3</th><th>Tot</th></tr>{rows}</table>")
+    assert len(masters_cog.parse_masters_table(html)) == 20
+
+
+def test_render_deterministic_and_sample_differs():
+    png = masters_graphic.render_masters(ROWS)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    assert Image.open(io.BytesIO(png)).size == (1290, 1570)
+    assert png == masters_graphic.render_masters(ROWS)
+    assert masters_graphic.render_masters(ROWS, sample=True) != png
+    changed = [("1", "Alumec", ("-5", "-4", "-3"), "-12")] + ROWS[1:]
+    assert masters_graphic.render_masters(changed) != png
+    _, h = masters_cog.render_graphic(ROWS)
+    assert h == hashlib.sha256(png).hexdigest()
+
+
+def test_no_link_yet_is_a_noop(tmp_path, monkeypatch):
+    monkeypatch.setattr(masters_cog, "MASTERS_URL", "")
+    path = str(tmp_path / "t.db")
+    asyncio.run(db.init_db(path))
+
+    class Bot:
+        db_path = path
+    asyncio.run(masters_cog.refresh_masters_posts(Bot()))  # no raise
+    with pytest.raises(ValueError, match="not set"):
+        asyncio.run(masters_cog.fetch_masters_standings())
+
+
+def test_db_posts_roundtrip(tmp_path):
+    path = str(tmp_path / "t.db")
+
+    async def go():
+        await db.init_db(path)
+        await db.add_masters_post(path, guild_id=1, channel_id=2,
+                                  message_id=3, render_hash="a")
+        await db.update_masters_render_hash(
+            path, guild_id=1, channel_id=2, message_id=3, render_hash="b")
+        assert await db.list_masters_posts(path) == [(1, 2, 3, "b")]
+        await db.remove_masters_post(path, guild_id=1, channel_id=2,
+                                     message_id=3)
+        assert await db.list_masters_posts(path) == []
+    asyncio.run(go())
+
+
+def test_command_descriptions_within_discord_cap():
+    for cmd in (masters_cog.MastersCog.post_masters_leaderboard,
+                masters_cog.MastersCog.reset_masters_leaderboard):
+        assert len(cmd.description) <= 100, cmd.name

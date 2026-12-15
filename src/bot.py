@@ -35,6 +35,7 @@ COGS = [
     "src.cogs.leaderboard",
     "src.cogs.fedex",
     "src.cogs.players",
+    "src.cogs.masters",
 ]
 
 
