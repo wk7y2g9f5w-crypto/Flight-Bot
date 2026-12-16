@@ -59,6 +59,29 @@ def test_top20_cap():
     assert len(masters_cog.parse_masters_table(html)) == 20
 
 
+def test_masters_url_set_and_no_scores_yet_page():
+    # Shape of the real page on 2026-12-16, before any scores:
+    # DNF rows at the top, then 43 unposted players. DNFs are
+    # skipped, the board is the first 20 unposted players in
+    # Squabbit order, every rank "-" and every score None (the
+    # graphic draws "--"), and rendering must not crash.
+    assert masters_cog.MASTERS_URL == (
+        "https://app.squabbitgolf.com/w/tournament/flpdxCSmYek")
+    dnf = "".join(
+        f"<tr><td>DNF</td><td>D{i}</td><td>-</td><td>-</td><td>-</td>"
+        f"<td>-</td></tr>" for i in range(7))
+    unposted = "".join(
+        f"<tr><td>-</td><td>P{i}</td><td>-</td><td>-</td><td>-</td>"
+        f"<td>-</td></tr>" for i in range(43))
+    html = ("<table><tr><th>#</th><th>Name</th><th>R1</th><th>R2</th>"
+            f"<th>R3</th><th>Tot</th></tr>{dnf}{unposted}</table>")
+    standings = masters_cog.parse_masters_table(html)
+    assert standings == [
+        ("-", f"P{i}", (None, None, None), None) for i in range(20)]
+    png, _ = masters_cog.render_graphic(standings)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+
+
 def test_render_deterministic_and_sample_differs():
     png = masters_graphic.render_masters(ROWS)
     assert png[:8] == b"\x89PNG\r\n\x1a\n"

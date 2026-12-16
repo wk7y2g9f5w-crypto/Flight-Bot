@@ -13,10 +13,10 @@ unposted totals last in Squabbit order, top 20 only, DNF rows
 skipped. Scores are never computed here; they come straight from
 the page.
 
-TO GO LIVE: paste Cayden's Squabbit tournament link into MASTERS_URL
-below, deploy, then run /post-masters-leaderboard in the channel.
-While MASTERS_URL is empty the refresh loop does nothing and the
-post command says the link is not set yet -- nothing is posted.
+The Squabbit link is set in MASTERS_URL below (Cayden sent it
+2026-12-16); deploy, then run /post-masters-leaderboard in the
+channel. If MASTERS_URL were empty the refresh loop would do
+nothing and the post command would say the link is not set yet.
 """
 
 import hashlib
@@ -36,9 +36,9 @@ from src.cogs.players import BROWSER_USER_AGENT, _TableParser, _parse_total
 log = logging.getLogger(__name__)
 
 # Squabbit spectator page for The Masters @ Muirfield (ProTour
-# Season 2). Cayden sends the link when the tournament is ready in
-# Squabbit -- paste it here, this is the only place it lives.
-MASTERS_URL = ""
+# Season 2, "S2 T4 Muirfield The Masters"). This is the only place
+# the link lives.
+MASTERS_URL = "https://app.squabbitgolf.com/w/tournament/flpdxCSmYek"
 
 POST_CONTENT = "**The Masters — Muirfield · Top 20**"
 GRAPHIC_FILENAME = "gga-masters-muirfield-top20.png"
