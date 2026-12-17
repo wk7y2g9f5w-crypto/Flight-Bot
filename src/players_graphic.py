@@ -5,7 +5,8 @@ total), but the background is the tournament photo — the TPC
 Sawgrass shot from the Squabbit page — darkened so the white text
 reads. The graphic is rebuilt from the numbers every time, and the
 render is deterministic — same standings, same bytes — so callers
-can skip re-posting when nothing changed.
+can skip re-posting when nothing changed. Under-par totals print
+in red, like a TV leaderboard (see score_fill).
 """
 import io
 from pathlib import Path
@@ -27,6 +28,8 @@ H = 1570
 GOLD = (212, 175, 55)
 WHITE = (255, 255, 255)
 MUTED = (168, 178, 188)
+# TV-leaderboard red for under-par scores (see score_fill).
+UNDER_PAR = (230, 57, 53)
 DIVIDER = (120, 130, 140)
 # Semi-transparent darks, so the photo shows through the table.
 PANEL_FILL = (6, 18, 14, 205)
@@ -78,6 +81,26 @@ def _font_semibold(size: int):
 
 def _font_title(size: int):
     return _load_font("Anton-Regular.ttf", size)
+
+
+def score_fill(value, default):
+    """Fill for a score cell: red when under par, else ``default``.
+
+    Real golf leaderboards print under-par numbers in red. ``value``
+    is the score text straight from Squabbit ("-5", "E", "+2", "3");
+    even par, over par, unposted ("-", None) and anything
+    unparseable keep the caller's default colour.
+    """
+    if value is None:
+        return default
+    text = str(value).strip()
+    if text in ("", "-", "--", "E"):
+        return default
+    try:
+        number = int(text)
+    except ValueError:
+        return default
+    return UNDER_PAR if number < 0 else default
 
 
 def _draw_tracked_to_width(draw, cx, y, text, font, fill, target_width):
@@ -224,7 +247,7 @@ def render_players(rows) -> bytes:
                 (TOTAL_X, mid_y),
                 total,
                 font=_font_bold(44),
-                fill=GOLD,
+                fill=score_fill(total, GOLD),
                 anchor="rm",
             )
         else:

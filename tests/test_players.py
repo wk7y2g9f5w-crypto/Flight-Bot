@@ -116,6 +116,53 @@ def test_players_render_hash():
     assert render_hash == hashlib.sha256(png).hexdigest()
 
 
+def test_score_fill_only_under_par_is_red():
+    red = players_graphic.UNDER_PAR
+    gold = players_graphic.GOLD
+    assert players_graphic.score_fill("-13", gold) == red
+    assert players_graphic.score_fill("-1", players_graphic.WHITE) == red
+    for value in ("E", "0", "+2", "3", "-", "--", "", None, "abc"):
+        assert players_graphic.score_fill(value, gold) == gold
+
+
+def _red_pixels(img, x0, x1, y0, y1):
+    """Count red-dominant pixels (the UNDER_PAR text) in a region.
+
+    Gold (212,175,55), white and the dark panel/photo behind the
+    table never satisfy r > 150 with r-g and r-b both > 80, so a
+    zero count really means no red was drawn there.
+    """
+    count = 0
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            r, g, b = img.getpixel((x, y))
+            if r > 150 and r - g > 80 and r - b > 80:
+                count += 1
+    return count
+
+
+def test_players_render_under_par_total_is_red_only():
+    rows = [
+        ("1", "Under Par", "-5"),
+        ("2", "Even Par", "E"),
+        ("3", "Over Par", "+3"),
+        ("-", "Not Posted", None),
+    ]
+    img = Image.open(
+        io.BytesIO(players_graphic.render_players(rows))
+    ).convert("RGB")
+    first_row_y = players_graphic.TABLE_TOP + 52
+
+    def reds(index):
+        y0 = first_row_y + index * players_graphic.ROW_H
+        return _red_pixels(img, 1000, 1250, y0, y0 + players_graphic.ROW_H)
+
+    assert reds(0) > 50  # -5 total drawn in red
+    assert reds(1) == 0  # E stays gold
+    assert reds(2) == 0  # +3 stays gold
+    assert reds(3) == 0  # unposted stays muted "--"
+
+
 # --- refresh loop ---
 
 

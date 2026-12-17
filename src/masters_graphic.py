@@ -3,8 +3,10 @@
 Same photo-backed ranked table as the Players Championship board
 (src/players_graphic.py), with the Muirfield course art and a column
 per round (R1 / R2 / R3 / TOT), since the Masters is a 3-round
-ProTour event. The render is deterministic -- same standings, same
-bytes -- so callers can skip re-posting when nothing changed.
+ProTour event. Under-par scores print in red, like a TV leaderboard
+(players_graphic.score_fill); even and over par keep their colours.
+The render is deterministic -- same standings, same bytes -- so
+callers can skip re-posting when nothing changed.
 """
 import io
 from pathlib import Path
@@ -22,6 +24,7 @@ from src.players_graphic import (
     _font_bold,
     _font_semibold,
     _font_title,
+    score_fill,
 )
 
 HEADER_TEXT = "GGA PROTOUR · SEASON 2"
@@ -155,11 +158,13 @@ def render_masters(rows, *, sample=False) -> bytes:
             posted = value is not None and value != ""
             draw.text((x, mid_y), value if posted else "--",
                       font=_font_bold(40),
-                      fill=WHITE if posted else MUTED, anchor="mm")
+                      fill=score_fill(value, WHITE) if posted else MUTED,
+                      anchor="mm")
         posted = total is not None and total != ""
         draw.text((TOTAL_X, mid_y), total if posted else "--",
                   font=_font_bold(44),
-                  fill=GOLD if posted else MUTED, anchor="rm")
+                  fill=score_fill(total, GOLD) if posted else MUTED,
+                  anchor="rm")
         if index < len(rows) - 1:
             draw.line([(64, y0 + ROW_H), (W - 64, y0 + ROW_H)],
                       fill=DIVIDER, width=1)

@@ -94,6 +94,46 @@ def test_render_deterministic_and_sample_differs():
     assert h == hashlib.sha256(png).hexdigest()
 
 
+def _red_pixels(img, x0, x1, y0, y1):
+    """Count red-dominant pixels (the UNDER_PAR text) in a region.
+
+    Gold (212,175,55), white and the dark panel/photo behind the
+    table never satisfy r > 150 with r-g and r-b both > 80, so a
+    zero count really means no red was drawn there.
+    """
+    count = 0
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            r, g, b = img.getpixel((x, y))
+            if r > 150 and r - g > 80 and r - b > 80:
+                count += 1
+    return count
+
+
+def test_masters_render_under_par_scores_are_red_only():
+    rows = [
+        ("1", "Mixed", ("-5", "E", "+2"), "-3"),
+        ("2", "Level", ("E", "0", "+1"), "+1"),
+        ("-", "Blank", (None, None, None), None),
+    ]
+    img = Image.open(
+        io.BytesIO(masters_graphic.render_masters(rows))
+    ).convert("RGB")
+    first_row_y = masters_graphic.TABLE_TOP + 52
+    r1_x, r2_x, r3_x = masters_graphic.ROUND_XS
+
+    def reds(index, x0, x1):
+        y0 = first_row_y + index * masters_graphic.ROW_H
+        return _red_pixels(img, x0, x1, y0, y0 + masters_graphic.ROW_H)
+
+    assert reds(0, r1_x - 60, r1_x + 60) > 20  # -5 round in red
+    assert reds(0, r2_x - 60, r2_x + 60) == 0  # E round stays white
+    assert reds(0, r3_x - 60, r3_x + 60) == 0  # +2 round stays white
+    assert reds(0, 1100, 1250) > 20  # -3 total in red
+    assert reds(1, r1_x - 60, 1250) == 0  # nothing under par on row 2
+    assert reds(2, r1_x - 60, 1250) == 0  # unposted row stays muted
+
+
 def test_no_link_yet_is_a_noop(tmp_path, monkeypatch):
     monkeypatch.setattr(masters_cog, "MASTERS_URL", "")
     path = str(tmp_path / "t.db")
