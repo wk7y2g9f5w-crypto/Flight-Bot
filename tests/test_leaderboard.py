@@ -1210,7 +1210,7 @@ def test_parse_and_render_week3_page(fixture_html_week3):
     assert png != leaderboard_cog.render_graphic(rows, week=2)[0]
 
 
-def test_post_leaderboard_offers_week3():
+def test_post_leaderboard_offers_week4():
     command = leaderboard_cog.LeaderboardCog.post_leaderboard
     assert len(command.description) <= 100
     week = next(p for p in command.parameters if p.name == "week")
@@ -1218,4 +1218,86 @@ def test_post_leaderboard_offers_week3():
         ("Week 1", 1),
         ("Week 2", 2),
         ("Week 3", 3),
+        ("Week 4", 4),
     ]
+
+
+# --- Week 4 board ---
+
+
+@pytest.fixture()
+def fixture_html_week4():
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "fixtures", "squabbit_week4.html")) as f:
+        return f.read()
+
+
+def test_week4_matchups_match_complete_schedule():
+    # Cayden's complete 12-week schedule, 2026-12-11. It still
+    # says Steelers, but Cayden confirmed the team changed to the
+    # Ravens, so Week 4 opens with Bears vs Ravens.
+    assert [
+        (home[0], away[0])
+        for home, away in leaderboard_graphic.MATCHUPS_WEEK4
+    ] == [
+        ("Bears", "Ravens"),
+        ("Vikings", "Colts"),
+        ("Packers", "Dolphins"),
+        ("49ers", "Raiders"),
+        ("Rams", "Bills"),
+        ("Cowboys", "Browns"),
+    ]
+    teams = [
+        team
+        for home, away in leaderboard_graphic.MATCHUPS_WEEK4
+        for team in (home[0], away[0])
+    ]
+    assert sorted(teams) == sorted(name for name, *_ in ROWS)
+
+
+def test_week4_config_and_rosters():
+    config = leaderboard_cog.WEEKS[4]
+    assert config["url"].endswith("/JB9dDi0QaX4")
+    assert config["url"] == leaderboard_cog.SQUABBIT_URL_WEEK4
+    assert config["matchups"] is leaderboard_graphic.MATCHUPS_WEEK4
+    assert config["header_text"] == "GGA TEAMS LEAGUE · WEEK 4"
+    assert config["graphic_title"] == "TOBACCO ROAD"
+    assert config["penalties"] == {}
+    assert config["rosters"] is leaderboard_cog.TEAM_ROSTERS_WEEK4
+    assert config["rosters"] is not leaderboard_cog.TEAM_ROSTERS_WEEK3
+    # Week 4 carries Week 3's rosters forward unchanged — including
+    # SKOL on the Cowboys (Cayden 2026-12-18: SKOL permanently
+    # replaced Storey from Week 3 onward).
+    assert config["rosters"] == leaderboard_cog.TEAM_ROSTERS_WEEK3
+    assert config["rosters"]["Cowboys"] == [
+        "SKOL", "Bdog420.2022", "Hulk0331",
+    ]
+    assert "Storey" not in {
+        player
+        for players in config["rosters"].values()
+        for player in players
+    }
+    assert "SandTrap" not in {
+        player
+        for players in config["rosters"].values()
+        for player in players
+    }
+
+
+def test_parse_and_render_week4_page(fixture_html_week4):
+    # Live page captured 2026-12-18, before Week 4 starts: all 12
+    # teams present, every score unposted, no penalty.
+    rows = leaderboard_cog.parse_team_table(
+        fixture_html_week4,
+        rosters=leaderboard_cog.TEAM_ROSTERS_WEEK4,
+        penalties={},
+    )
+    assert len(rows) == 12
+    assert {row[0] for row in rows} == {name for name, *_ in ROWS}
+    assert all(row[1:] == (None, None, None, (0, 3), 0) for row in rows)
+    png, _ = leaderboard_cog.render_graphic(rows, week=4)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    from PIL import Image
+
+    assert Image.open(io.BytesIO(png)).size == (1290, 1613)
+    assert png != leaderboard_cog.render_graphic(rows, week=3)[0]

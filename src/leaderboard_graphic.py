@@ -56,6 +56,19 @@ MATCHUPS_WEEK3 = [
 HEADER_TEXT_WEEK3 = "GGA TEAMS LEAGUE · WEEK 3"
 LEADERBOARD_TITLE_WEEK3 = "TE ARAI NORTH"
 
+# Week 4 — Tobacco Road. Pairings from Cayden's complete 12-week
+# schedule (2026-12-11), with Ravens in place of the Steelers.
+MATCHUPS_WEEK4 = [
+    (("Bears", "GNC NORTH", "CHI"), ("Ravens", "GAC NORTH", "BAL")),
+    (("Vikings", "GNC NORTH", "MIN"), ("Colts", "GAC NORTH", "IND")),
+    (("Packers", "GNC NORTH", "GB"), ("Dolphins", "GAC EAST", "MIA")),
+    (("49ers", "GNC WEST", "SF"), ("Raiders", "GAC EAST", "LV")),
+    (("Rams", "GNC WEST", "LAR"), ("Bills", "GAC EAST", "BUF")),
+    (("Cowboys", "GNC WEST", "DAL"), ("Browns", "GAC NORTH", "CLE")),
+]
+HEADER_TEXT_WEEK4 = "GGA TEAMS LEAGUE · WEEK 4"
+LEADERBOARD_TITLE_WEEK4 = "TOBACCO ROAD"
+
 # (home, away): (team name, conference, ESPN logo abbreviation).
 MATCHUPS = [
     (("Bears", "GNC NORTH", "CHI"), ("Browns", "GAC NORTH", "CLE")),

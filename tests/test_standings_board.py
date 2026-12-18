@@ -60,11 +60,18 @@ def _rows(totals, partial=()):
     ]
 
 
-def _patch_weeks(monkeypatch, week3_partial=("Cowboys",)):
+def _patch_weeks(monkeypatch, week3_partial=("Cowboys",), week4_final=False):
     by_week = {
         1: _rows(WEEK1_TOTALS),
         2: _rows(WEEK2_TOTALS),
         3: _rows(WEEK3_TOTALS, partial=week3_partial),
+        # Week 4 (Tobacco Road) has not started: every score
+        # unposted, so no Week 4 matchup is final and no record
+        # moves for it — unless week4_final asks for a fully
+        # posted Week 4 instead.
+        4: _rows(WEEK3_TOTALS) if week4_final else [
+            (team, None, None, None, (0, 3), 0) for team in WEEK1_TOTALS
+        ],
     }
 
     async def fake_fetch(week=1):
@@ -88,7 +95,9 @@ def test_week3_records_move_only_for_final_pairings(monkeypatch):
     records, streaks, totals, latest, latest_final = run(
         standings_cog.fetch_season_standings()
     )
-    assert latest == 3
+    # Week 4 is configured but unplayed, so it is the latest week
+    # and nothing in it is final yet.
+    assert latest == 4
     assert latest_final is False
     # The five final pairings moved, including the 49ers-Browns tie.
     assert records == AFTER_WEEK3_FIVE_FINAL
@@ -123,8 +132,8 @@ def test_tie_matchup_gives_both_teams_a_tie(monkeypatch):
     assert streaks["Browns"] == "T1"
 
 
-def test_all_final_week3_flips_the_subline_state(monkeypatch):
-    _patch_weeks(monkeypatch, week3_partial=())
+def test_all_final_latest_week_flips_the_subline_state(monkeypatch):
+    _patch_weeks(monkeypatch, week3_partial=(), week4_final=True)
     *_, latest_final = run(standings_cog.fetch_season_standings())
     assert latest_final is True
 

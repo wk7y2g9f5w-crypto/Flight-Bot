@@ -1,0 +1,65 @@
+{
+  "_comment": "Week 4 GGA Team League rosters, carried forward from Week 3 on 2026-12-18 and checked against the Squabbit Tobacco Road page: all 36 rostered players are listed, including SKOL as the Cowboys first player (Cayden's 2026-12-18 correction: SKOL permanently replaced Storey from Week 3 onward). SandTrap also appears on Squabbit as a stray and is deliberately not rostered, so his scores do not count. Future weeks carry this file forward. Names must match Squabbit.",
+  "teams": {
+    "49ers": [
+      "Eggsiethered",
+      "Bill Whitacre",
+      "Fullerbigjay"
+    ],
+    "Bears": [
+      "Dislord",
+      "Mkey44",
+      "Tom Hiensch"
+    ],
+    "Bills": [
+      "Almost Neo",
+      "Deetz",
+      "Ephraim Israel"
+    ],
+    "Browns": [
+      "GoofyNr1",
+      "therick1313",
+      "Phenominon Skies"
+    ],
+    "Colts": [
+      "Big O NC",
+      "Banana Man",
+      "MayorNX"
+    ],
+    "Cowboys": [
+      "SKOL",
+      "Bdog420.2022",
+      "Hulk0331"
+    ],
+    "Dolphins": [
+      "theTank1027",
+      "P_Lottery",
+      "Rappinrabai89"
+    ],
+    "Packers": [
+      "Bushido",
+      "gazpotts1035",
+      "Mike Roberts"
+    ],
+    "Raiders": [
+      "Alumec",
+      "Azmonsoon",
+      "Gtimes2"
+    ],
+    "Rams": [
+      "Baron Von Chippy",
+      "WaterBoy",
+      "BillyB"
+    ],
+    "Ravens": [
+      "Desparaux",
+      "G00dkn1ght",
+      "Ozzy"
+    ],
+    "Vikings": [
+      "Stoogetime",
+      "Haske",
+      "Super.Dew"
+    ]
+  }
+}
