@@ -1136,16 +1136,59 @@ def test_week3_config_and_rosters():
     assert config["graphic_title"] == "TE ARAI NORTH"
     assert config["penalties"] == {}
     assert config["rosters"] is leaderboard_cog.TEAM_ROSTERS_WEEK3
-    assert config["rosters"] == leaderboard_cog.TEAM_ROSTERS_WEEK2
     assert config["rosters"] is not leaderboard_cog.TEAM_ROSTERS_WEEK2
+    # Cayden 2026-12-18: SKOL permanently replaces Storey on the
+    # Cowboys from Week 3 onward. Weeks 1-2 keep Storey (he played
+    # them); every other Week 3 team still matches Week 2.
     assert config["rosters"]["Cowboys"] == [
+        "SKOL", "Bdog420.2022", "Hulk0331",
+    ]
+    assert leaderboard_cog.TEAM_ROSTERS_WEEK2["Cowboys"] == [
         "Storey", "Bdog420.2022", "Hulk0331",
     ]
+    assert leaderboard_cog.TEAM_ROSTERS["Cowboys"] == [
+        "Storey", "Bdog420.2022", "Hulk0331",
+    ]
+    for team, players in leaderboard_cog.TEAM_ROSTERS_WEEK2.items():
+        if team != "Cowboys":
+            assert config["rosters"][team] == players, team
+    assert "Storey" not in {
+        player
+        for players in config["rosters"].values()
+        for player in players
+    }
     assert "SandTrap" not in {
         player
         for players in config["rosters"].values()
         for player in players
     }
+
+
+def test_week3_cowboys_count_skol_not_storey():
+    # Cayden 2026-12-18: SKOL permanently replaced Storey on the
+    # Cowboys from Week 3 on. SKOL's posted singles score completes
+    # the Cowboys' R2 (3/3); a Storey row on the page counts for
+    # nothing now.
+    strokeplay = _team_table([
+        ("1", "SKOL", "-", "-2", "-2"),
+        ("2", "Bdog420.2022", "-14", "-4", "-18"),
+        ("3", "Hulk0331", "-14", "+12", "-2"),
+        ("4", "Storey", "-", "-14", "-14"),
+    ])
+    scramble = _team_table([
+        ("1", "Cowboys", "-14", "-", "-14"),
+    ])
+    page = _format_page(
+        ("scramble-id", "Round 1 Scramble", scramble),
+        ("strokeplay-id", "Strokeplay", strokeplay),
+    )
+    assert leaderboard_cog.parse_team_table(
+        page,
+        rosters=leaderboard_cog.TEAM_ROSTERS_WEEK3,
+        penalties={},
+    ) == [
+        ("Cowboys", "-14", "+6", "-8", (3, 3), 0),
+    ]
 
 
 def test_parse_and_render_week3_page(fixture_html_week3):

@@ -127,7 +127,10 @@ def _load_rosters(filename: str) -> dict[str, list[str]]:
 # Team -> its three drafted players, loaded once at import.
 # Week 1's rosters stay frozen (Week 1 is final); Week 2's carry
 # Cayden's 2026-12-06 swaps and the 2026-12-11 Hulk0331 correction;
-# Week 3 starts from those current rosters in its own file.
+# Week 3 starts from those rosters in its own file, with Cayden's
+# 2026-12-18 correction: SKOL permanently replaces Storey on the
+# Cowboys from Week 3 onward. A future week copies the latest
+# week's file, so SKOL carries forward.
 TEAM_ROSTERS = _load_rosters("team_rosters.json")
 TEAM_ROSTERS_WEEK2 = _load_rosters("team_rosters_week2.json")
 TEAM_ROSTERS_WEEK3 = _load_rosters("team_rosters_week3.json")
@@ -138,7 +141,8 @@ TEAM_ROSTERS_WEEK3 = _load_rosters("team_rosters_week3.json")
 # missing-player penalties. Week 1 carries the Bills +8 (Ephraim
 # Israel missed the R2 deadline); Weeks 2 and 3 have no penalty.
 # The rosters are per-week too: Week 1's are frozen, Week 2 carries
-# the current teams, and Week 3 starts from Week 2 in its own file.
+# the current teams, and Week 3 starts from Week 2 in its own file
+# (plus the SKOL-for-Storey Cowboys swap, Cayden 2026-12-18).
 WEEKS = {
     1: {
         "url": SQUABBIT_URL,

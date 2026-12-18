@@ -1,5 +1,5 @@
 {
-  "_comment": "Week 3 GGA Team League rosters, carried forward from Week 2 on 2026-12-11 and checked against the Squabbit Te Arai North page: all 36 rostered players are listed, including Hulk0331 as the Cowboys third player. SandTrap also appears on Squabbit as a stray and is deliberately not rostered, so his scores do not count. Names must match Squabbit.",
+  "_comment": "Week 3 GGA Team League rosters, carried forward from Week 2 on 2026-12-11 and checked against the Squabbit Te Arai North page: all 36 rostered players are listed, including Hulk0331 as the Cowboys third player. SandTrap also appears on Squabbit as a stray and is deliberately not rostered, so his scores do not count. Cowboys correction, Cayden 2026-12-18: SKOL permanently replaces Storey as the Cowboys first player from Week 3 onward (Storey stays in the Week 1 and Week 2 files — he played those weeks). Future weeks carry this file forward, so SKOL stays rostered. Names must match Squabbit.",
   "teams": {
     "49ers": [
       "Eggsiethered",
@@ -27,7 +27,7 @@
       "MayorNX"
     ],
     "Cowboys": [
-      "Storey",
+      "SKOL",
       "Bdog420.2022",
       "Hulk0331"
     ],
