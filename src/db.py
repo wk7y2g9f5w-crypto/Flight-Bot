@@ -108,6 +108,18 @@ CREATE TABLE IF NOT EXISTS standings_posts(
   render_hash TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (guild_id, channel_id, message_id)
 );
+
+-- One row per posted Singles (Round 2) board graphic, same shape
+-- and render-hash rule as leaderboard_posts, week included — each
+-- week has its own live copy per channel.
+CREATE TABLE IF NOT EXISTS singles_posts(
+  guild_id INTEGER NOT NULL,
+  channel_id INTEGER NOT NULL,
+  message_id INTEGER NOT NULL,
+  render_hash TEXT NOT NULL DEFAULT '',
+  week INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (guild_id, channel_id, message_id)
+);
 """
 
 
@@ -788,6 +800,72 @@ async def remove_standings_post(
     async with aiosqlite.connect(path) as conn:
         await conn.execute(
             """DELETE FROM standings_posts
+               WHERE guild_id = ? AND channel_id = ? AND message_id = ?""",
+            (guild_id, channel_id, message_id),
+        )
+        await conn.commit()
+
+
+async def add_singles_post(
+    path: str,
+    *,
+    guild_id: int,
+    channel_id: int,
+    message_id: int,
+    render_hash: str = "",
+    week: int = 1,
+) -> None:
+    """Record a posted Singles (Round 2) board for the 15-minute
+    refresh."""
+    async with aiosqlite.connect(path) as conn:
+        await conn.execute(
+            """INSERT OR IGNORE INTO singles_posts
+                 (guild_id, channel_id, message_id, render_hash, week)
+               VALUES (?, ?, ?, ?, ?)""",
+            (guild_id, channel_id, message_id, render_hash, week),
+        )
+        await conn.commit()
+
+
+async def list_singles_posts(
+    path: str,
+) -> list[tuple[int, int, int, str, int]]:
+    """Return (guild_id, channel_id, message_id, render_hash, week)
+    for every posted Singles board."""
+    async with aiosqlite.connect(path) as conn:
+        async with conn.execute(
+            "SELECT guild_id, channel_id, message_id, render_hash, week "
+            "FROM singles_posts"
+        ) as cur:
+            rows = await cur.fetchall()
+    return [(row[0], row[1], row[2], row[3], row[4]) for row in rows]
+
+
+async def update_singles_render_hash(
+    path: str,
+    *,
+    guild_id: int,
+    channel_id: int,
+    message_id: int,
+    render_hash: str,
+) -> None:
+    """Record the PNG hash now attached to a posted Singles board."""
+    async with aiosqlite.connect(path) as conn:
+        await conn.execute(
+            """UPDATE singles_posts SET render_hash = ?
+               WHERE guild_id = ? AND channel_id = ? AND message_id = ?""",
+            (render_hash, guild_id, channel_id, message_id),
+        )
+        await conn.commit()
+
+
+async def remove_singles_post(
+    path: str, *, guild_id: int, channel_id: int, message_id: int
+) -> None:
+    """Forget one posted Singles board."""
+    async with aiosqlite.connect(path) as conn:
+        await conn.execute(
+            """DELETE FROM singles_posts
                WHERE guild_id = ? AND channel_id = ? AND message_id = ?""",
             (guild_id, channel_id, message_id),
         )

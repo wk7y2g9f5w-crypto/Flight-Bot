@@ -430,6 +430,140 @@ def parse_team_table(
     return standings
 
 
+# (player, R2 score) — the score text straight from the Strokeplay
+# table ("-5", "E", "+2"), or None when the player has not posted.
+SinglesPlayer = tuple[str, Score]
+# (team, players, subtotal, posted, penalty) — one team's singles
+# group for the Singles (Round 2) board: its rostered players in
+# roster order with their R2 scores, the team subtotal (sum of the
+# POSTED players only, plus a fired missing-player penalty; None
+# until at least one score is in), the posted count (entered,
+# roster size) with a fired penalty counting as entered, and the
+# penalty strokes added (0 when none). Same partial-sum and
+# penalty rules as StandingsRow, so the two boards always agree.
+SinglesGroup = tuple[
+    str, list[SinglesPlayer], Score, tuple[int, int] | None, int
+]
+
+
+def parse_singles(
+    html: str,
+    rosters: dict[str, list[str]] | None = None,
+    penalties: dict[str, dict[str, int]] | None = None,
+) -> list[SinglesGroup]:
+    """Per-player R2 (singles) rows grouped by team.
+
+    Reads the same "Strokeplay" table parse_team_table sums for the
+    scoreboard's R2, but keeps each rostered player's own score.
+    Only rostered players appear — stray Strokeplay rows (a player
+    on no roster, e.g. SandTrap) are never looked up and so never
+    show. Groups come back in roster-file order, players in roster
+    order; ordering for display is the caller's job.
+
+    Missing-player penalties mirror parse_team_table exactly: when
+    a penalized player is his team's only unposted player, his row
+    shows the penalty strokes as his entered score and the penalty
+    counts toward the subtotal and the posted count — the same way
+    the scoreboard adds it to the team's R2 — so the singles
+    subtotal always equals the scoreboard's R2 for the team. If the
+    player posts later, his real score replaces the penalty.
+    Raises ValueError when the Strokeplay table is missing.
+    """
+    if rosters is None:
+        rosters = TEAM_ROSTERS
+    if penalties is None:
+        penalties = MISSING_PLAYER_PENALTIES
+    parser = _TableParser()
+    parser.feed(html)
+    strokeplay_rows = _table_by_label(parser, "strokeplay")
+    if strokeplay_rows is None:
+        raise ValueError("no Strokeplay table found on the Squabbit page")
+
+    # Player R2 scores, keyed by normalized name.
+    player_r2: dict[str, int | None] = {}
+    for cells in strokeplay_rows:
+        if len(cells) < 5:
+            continue
+        name = cells[1]
+        if not name or name.lower() == "name":
+            continue
+        player_r2[_normalize_name(name)] = _parse_score(cells[3])
+
+    groups: list[SinglesGroup] = []
+    for team, players in rosters.items():
+        scores: dict[str, int | None] = {}
+        missing: list[str] = []
+        for player in players:
+            score = player_r2.get(_normalize_name(player))
+            scores[player] = score
+            if score is None:
+                missing.append(player)
+        posted_scores = [
+            scores[player] for player in players if scores[player] is not None
+        ]
+        penalty = 0
+        entered = len(posted_scores)
+        for player in missing:
+            pen = (penalties or {}).get(team, {}).get(player)
+            # Same gate as parse_team_table: a missing player is a
+            # no-show only once the rest of the team is done.
+            if pen is not None and len(posted_scores) == len(players) - 1:
+                log.info(
+                    "leaderboard: missing-player penalty +%d "
+                    "for %s (team %s)",
+                    pen,
+                    player,
+                    team,
+                )
+                scores[player] = pen
+                penalty += pen
+                entered += 1
+            elif _normalize_name(player) not in player_r2:
+                log.warning(
+                    "leaderboard: no Strokeplay row for %s "
+                    "(team %s); treating R2 as not posted",
+                    player,
+                    team,
+                )
+        subtotal: Score = None
+        if entered:
+            subtotal = _format_score(
+                sum(s for s in scores.values() if s is not None)
+            )
+        groups.append(
+            (
+                team,
+                [(player, _format_score(scores[player])
+                  if scores[player] is not None else None)
+                 for player in players],
+                subtotal,
+                (entered, len(players)),
+                penalty,
+            )
+        )
+    return groups
+
+
+async def fetch_singles(week: int = 1) -> list[SinglesGroup]:
+    """Download the week's Squabbit page and parse its singles rows."""
+    config = WEEKS[week]
+    proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
+    timeout = aiohttp.ClientTimeout(total=FETCH_TIMEOUT_SECONDS)
+    async with aiohttp.ClientSession(timeout=timeout) as session:
+        async with session.get(
+            config["url"],
+            headers={"User-Agent": BROWSER_USER_AGENT},
+            proxy=proxy,
+        ) as response:
+            response.raise_for_status()
+            html = await response.text()
+    return parse_singles(
+        html,
+        rosters=config["rosters"],
+        penalties=config["penalties"],
+    )
+
+
 async def fetch_standings(week: int = 1) -> list[StandingsRow]:
     """Download the week's Squabbit page and combine its R1/R2 tables."""
     config = WEEKS[week]

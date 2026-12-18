@@ -37,6 +37,7 @@ COGS = [
     "src.cogs.players",
     "src.cogs.masters",
     "src.cogs.standings",
+    "src.cogs.singles",
 ]
 
 
