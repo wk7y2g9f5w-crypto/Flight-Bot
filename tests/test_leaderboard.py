@@ -1265,10 +1265,21 @@ def test_week4_config_and_rosters():
     assert config["penalties"] == {}
     assert config["rosters"] is leaderboard_cog.TEAM_ROSTERS_WEEK4
     assert config["rosters"] is not leaderboard_cog.TEAM_ROSTERS_WEEK3
-    # Week 4 carries Week 3's rosters forward unchanged — including
-    # SKOL on the Cowboys (Cayden 2026-12-18: SKOL permanently
-    # replaced Storey from Week 3 onward).
-    assert config["rosters"] == leaderboard_cog.TEAM_ROSTERS_WEEK3
+    # Week 4 carries Week 3's rosters forward — including SKOL on
+    # the Cowboys (Cayden 2026-12-18: SKOL permanently replaced
+    # Storey from Week 3 onward) — with one name change: Cayden
+    # 2026-12-24, the Packers C slot follows "BigDawgMike", the
+    # name the Tobacco Road Squabbit page now lists him under.
+    # Weeks 1-3 keep "Mike Roberts" (their pages still show it).
+    expected = {
+        team: list(players)
+        for team, players in leaderboard_cog.TEAM_ROSTERS_WEEK3.items()
+    }
+    expected["Packers"] = ["Bushido", "gazpotts1035", "BigDawgMike"]
+    assert config["rosters"] == expected
+    assert config["rosters"]["Packers"] == [
+        "Bushido", "gazpotts1035", "BigDawgMike",
+    ]
     assert config["rosters"]["Cowboys"] == [
         "SKOL", "Bdog420.2022", "Hulk0331",
     ]

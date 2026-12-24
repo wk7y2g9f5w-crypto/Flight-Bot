@@ -1,5 +1,5 @@
 {
-  "_comment": "Week 4 GGA Team League rosters, carried forward from Week 3 on 2026-12-18 and checked against the Squabbit Tobacco Road page: all 36 rostered players are listed, including SKOL as the Cowboys first player (Cayden's 2026-12-18 correction: SKOL permanently replaced Storey from Week 3 onward). SandTrap also appears on Squabbit as a stray and is deliberately not rostered, so his scores do not count. Future weeks carry this file forward. Names must match Squabbit.",
+  "_comment": "Week 4 GGA Team League rosters, carried forward from Week 3 on 2026-12-18 and checked against the Squabbit Tobacco Road page: all 36 rostered players are listed, including SKOL as the Cowboys first player (Cayden's 2026-12-18 correction: SKOL permanently replaced Storey from Week 3 onward). SandTrap also appears on Squabbit as a stray and is deliberately not rostered, so his scores do not count. Packers correction, Cayden 2026-12-24: Squabbit now lists the Packers C slot as BigDawgMike (he changed his display name), so Week 4 and later rosters use BigDawgMike; Weeks 1-3 keep Mike Roberts because those Squabbit pages still show that name. Future weeks carry this file forward. Names must match Squabbit.",
   "teams": {
     "49ers": [
       "Eggsiethered",
@@ -39,7 +39,7 @@
     "Packers": [
       "Bushido",
       "gazpotts1035",
-      "Mike Roberts"
+      "BigDawgMike"
     ],
     "Raiders": [
       "Alumec",
