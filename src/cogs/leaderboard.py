@@ -146,7 +146,8 @@ TEAM_ROSTERS_WEEK4 = _load_rosters("team_rosters_week4.json")
 # Per-week board config: the Squabbit page, the post text, the
 # graphic filename, the matchups/header/title, the rosters, and the
 # missing-player penalties. Week 1 carries the Bills +8 (Ephraim
-# Israel missed the R2 deadline); Weeks 2, 3, and 4 have no penalty.
+# Israel missed the R2 deadline); Weeks 2 and 3 have no penalty;
+# Week 4 carries the Bills and Rams +7s (see the Week 4 entry).
 # The rosters are per-week too: Week 1's are frozen, Week 2 carries
 # the current teams, Week 3 starts from Week 2 in its own file
 # (plus the SKOL-for-Storey Cowboys swap, Cayden 2026-12-18), and
@@ -194,7 +195,13 @@ WEEKS = {
         "header_text": leaderboard_graphic.HEADER_TEXT_WEEK4,
         "graphic_title": leaderboard_graphic.LEADERBOARD_TITLE_WEEK4,
         "rosters": TEAM_ROSTERS_WEEK4,
-        "penalties": {},
+        # Cayden 2026-12-25: the no-show penalty scale by pot is
+        # A +3 / B +5 / C +7 (Week 1's Ephraim Israel +8 was a
+        # one-off correction above the B-pot standard, not the
+        # scale). Almost Neo (Bills) and WaterBoy (Rams), both
+        # C pot, were each their team's sole unposted R2 player
+        # in Week 4, so each team takes +7 on its singles score.
+        "penalties": {"Bills": {"Almost Neo": 7}, "Rams": {"WaterBoy": 7}},
     },
 }
 

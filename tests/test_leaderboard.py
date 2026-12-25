@@ -3,6 +3,7 @@ every 15 minutes."""
 import asyncio
 import io
 import os
+import re
 import tempfile
 
 import pytest
@@ -1262,7 +1263,12 @@ def test_week4_config_and_rosters():
     assert config["matchups"] is leaderboard_graphic.MATCHUPS_WEEK4
     assert config["header_text"] == "GGA TEAMS LEAGUE · WEEK 4"
     assert config["graphic_title"] == "TOBACCO ROAD"
-    assert config["penalties"] == {}
+    # Cayden 2026-12-25: C-pot no-show penalty +7 for the Week 4
+    # sole holdouts Almost Neo (Bills) and WaterBoy (Rams).
+    assert config["penalties"] == {
+        "Bills": {"Almost Neo": 7},
+        "Rams": {"WaterBoy": 7},
+    }
     assert config["rosters"] is leaderboard_cog.TEAM_ROSTERS_WEEK4
     assert config["rosters"] is not leaderboard_cog.TEAM_ROSTERS_WEEK3
     # Week 4 carries Week 3's rosters forward — including SKOL on
@@ -1312,3 +1318,102 @@ def test_parse_and_render_week4_page(fixture_html_week4):
 
     assert Image.open(io.BytesIO(png)).size == (1290, 1613)
     assert png != leaderboard_cog.render_graphic(rows, week=3)[0]
+
+
+def _post_fixture_score(html, data_name, cell_index, text):
+    """Fill one score cell in the first fixture row for data_name.
+
+    cell_index counts the row's round cells: 0 = R1, 1 = R2. The
+    pre-start Week 4 fixture has every cell "-"; the Week 4 final
+    state is reached by filling the scramble R1 cells and the
+    posted players' strokeplay R2 cells, leaving the two no-shows
+    unposted. (The first row with a given data-name is the one the
+    parsers read: scramble table first, then strokeplay; the
+    Overall table is ignored.)
+    """
+    row_re = re.compile(
+        r'<tr data-name="' + re.escape(data_name) + r'".*?</tr>', re.S
+    )
+    match = row_re.search(html)
+    assert match, data_name
+    row = match.group(0)
+    cell_re = re.compile(
+        r'(<td class="leaderboard-round-cell"[^>]*>)[^<]*(</td>)'
+    )
+    cells = list(cell_re.finditer(row))
+    target = cells[cell_index]
+    new_row = (
+        row[: target.start()]
+        + target.group(1)
+        + text
+        + target.group(2)
+        + row[target.end() :]
+    )
+    return html[: match.start()] + new_row + html[match.end() :]
+
+
+def test_week4_no_show_penalties_fire(fixture_html_week4):
+    # The live end-of-Week-4 state (checked 2026-12-25): Almost Neo
+    # (Bills) and WaterBoy (Rams), both C pot, never posted R2 while
+    # their teammates did, so Cayden's C-pot penalty (+7, ruled
+    # 2026-12-25) lands on each team's singles score and counts as
+    # the third entered score. Bills: R1 -11; Deetz -6 and Ephraim
+    # E posted, so R2 = -6 + 0 + 7 = +1, total -10. Rams: R1 -8;
+    # Baron -5 and BillyB +1 posted, so R2 = -5 + 1 + 7 = +3,
+    # total -5.
+    html = fixture_html_week4
+    html = _post_fixture_score(html, "bills", 0, "-11")
+    html = _post_fixture_score(html, "rams", 0, "-8")
+    html = _post_fixture_score(html, "deetz", 1, "-6")
+    html = _post_fixture_score(html, "ephraim israel", 1, "E")
+    html = _post_fixture_score(html, "baron von chippy", 1, "-5")
+    html = _post_fixture_score(html, "billyb", 1, "+1")
+    config = leaderboard_cog.WEEKS[4]
+    rows = {
+        row[0]: row
+        for row in leaderboard_cog.parse_team_table(
+            html,
+            rosters=config["rosters"],
+            penalties=config["penalties"],
+        )
+    }
+    assert rows["Bills"] == ("Bills", "-11", "+1", "-10", (3, 3), 7)
+    assert rows["Rams"] == ("Rams", "-8", "+3", "-5", (3, 3), 7)
+    # The singles board agrees: each no-show's row shows the +7 as
+    # his entered score and the subtotal matches the scoreboard R2.
+    groups = {
+        group[0]: group
+        for group in leaderboard_cog.parse_singles(
+            html,
+            rosters=config["rosters"],
+            penalties=config["penalties"],
+        )
+    }
+    bills = groups["Bills"]
+    assert dict(bills[1])["Almost Neo"] == "+7"
+    assert bills[2] == "+1" and bills[3] == (3, 3) and bills[4] == 7
+    rams = groups["Rams"]
+    assert dict(rams[1])["WaterBoy"] == "+7"
+    assert rams[2] == "+3" and rams[3] == (3, 3) and rams[4] == 7
+
+
+def test_week4_no_show_penalty_drops_when_player_posts(
+    fixture_html_week4,
+):
+    # If Almost Neo posts late, his real score replaces the +7:
+    # Bills R2 = -6 + 0 + 2 = -4, total -15, no penalty.
+    html = fixture_html_week4
+    html = _post_fixture_score(html, "bills", 0, "-11")
+    html = _post_fixture_score(html, "deetz", 1, "-6")
+    html = _post_fixture_score(html, "ephraim israel", 1, "E")
+    html = _post_fixture_score(html, "almost neo", 1, "+2")
+    config = leaderboard_cog.WEEKS[4]
+    rows = {
+        row[0]: row
+        for row in leaderboard_cog.parse_team_table(
+            html,
+            rosters=config["rosters"],
+            penalties=config["penalties"],
+        )
+    }
+    assert rows["Bills"] == ("Bills", "-11", "-4", "-15", (3, 3), 0)
