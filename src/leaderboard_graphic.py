@@ -69,6 +69,19 @@ MATCHUPS_WEEK4 = [
 HEADER_TEXT_WEEK4 = "GGA TEAMS LEAGUE · WEEK 4"
 LEADERBOARD_TITLE_WEEK4 = "TOBACCO ROAD"
 
+# Week 5 — Alpine. Pairings from Cayden's complete 12-week
+# schedule (2026-12-11), with Ravens in place of the Steelers.
+MATCHUPS_WEEK5 = [
+    (("Bears", "GNC NORTH", "CHI"), ("Colts", "GAC NORTH", "IND")),
+    (("Vikings", "GNC NORTH", "MIN"), ("Packers", "GNC NORTH", "GB")),
+    (("49ers", "GNC WEST", "SF"), ("Cowboys", "GNC WEST", "DAL")),
+    (("Rams", "GNC WEST", "LAR"), ("Dolphins", "GAC EAST", "MIA")),
+    (("Bills", "GAC EAST", "BUF"), ("Raiders", "GAC EAST", "LV")),
+    (("Ravens", "GAC NORTH", "BAL"), ("Browns", "GAC NORTH", "CLE")),
+]
+HEADER_TEXT_WEEK5 = "GGA TEAMS LEAGUE · WEEK 5"
+LEADERBOARD_TITLE_WEEK5 = "ALPINE"
+
 # (home, away): (team name, conference, ESPN logo abbreviation).
 MATCHUPS = [
     (("Bears", "GNC NORTH", "CHI"), ("Browns", "GAC NORTH", "CLE")),
