@@ -28,6 +28,41 @@ def fixture_html():
         return f.read()
 
 
+@pytest.fixture()
+def league_html():
+    # The real ProTour Season 2 league page (captured 2026-12-26):
+    # a # / Name / Tot season points table — Tot holds the points,
+    # decimals included, ranks may be tied ("T3").
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "fixtures", "squabbit_fedex_league.html")) as f:
+        return f.read()
+
+
+# Top 20 of the captured league page, in page order.
+LEAGUE_ROWS = [
+    ("1", "G00dkn1ght", "54.7"),
+    ("2", "Risky Dmart", "50.7"),
+    ("T3", "Haske", "26"),
+    ("T3", "Deetz", "26"),
+    ("5", "Fullerbigjay", "24.7"),
+    ("6", "TruRob", "24"),
+    ("7", "theTank1027", "23"),
+    ("8", "Alumec", "19"),
+    ("9", "Bushido", "15.3"),
+    ("T10", "Tom Hiensch", "14"),
+    ("T10", "Ephraim Israel", "14"),
+    ("12", "gazpotts1035", "12.3"),
+    ("13", "BillyB", "12"),
+    ("T14", "Khariah Rivera", "11"),
+    ("T14", "BigDawgMike", "11"),
+    ("T14", "AZmonsoon", "11"),
+    ("T14", "Dislord", "11"),
+    ("18", "therick1313", "10"),
+    ("19", "GoofyNr1", "9.3"),
+    ("T20", "Bullhorns", "9"),
+]
+
+
 # Fixture page rows in Squabbit order: (rank, name, points), with
 # None for a not-yet-posted points value. The fixture page holds 22
 # rows; the parser keeps only the top 20.
@@ -91,6 +126,56 @@ def test_parse_fedex_table_rejects_header_only_table():
         )
 
 
+def test_fedex_url_is_the_real_league_page():
+    assert fedex_cog.FEDEX_URL == (
+        "https://app.squabbitgolf.com/w/league/usFIwmsORwD"
+    )
+
+
+# --- league page (# / Name / Tot points table) ---
+
+
+def test_parse_fedex_league_table_uses_tot_as_points(league_html):
+    assert fedex_cog.parse_fedex_table(league_html) == LEAGUE_ROWS
+
+
+def test_parse_fedex_league_decimals_and_tied_ranks(league_html):
+    rows = fedex_cog.parse_fedex_table(league_html)
+    # Decimal points survive verbatim, tied ranks keep their "T".
+    assert rows[0] == ("1", "G00dkn1ght", "54.7")
+    assert rows[1] == ("2", "Risky Dmart", "50.7")
+    assert rows[2][0] == rows[3][0] == "T3"
+    assert rows[2][2] == rows[3][2] == "26"
+    assert {rows[2][1], rows[3][1]} == {"Haske", "Deetz"}
+    # The page holds 56 players; the board keeps the top 20, and
+    # nobody below the cut (or unposted, shown "-") leaks in.
+    assert len(rows) == 20
+    assert all(points is not None for _, _, points in rows)
+
+
+def test_parse_fedex_table_rejects_score_shaped_tot_table():
+    # A tournament Tot column holds scores ("E", "+3", negatives) —
+    # never points — so the Tot fallback must not accept it.
+    with pytest.raises(ValueError):
+        fedex_cog.parse_fedex_table(
+            "<table><tr><th>#</th><th>Name</th><th>Tot</th></tr>"
+            "<tr><td>1</td><td>Alumec</td><td>E</td></tr>"
+            "<tr><td>2</td><td>Deetz</td><td>+3</td></tr></table>"
+        )
+
+
+def test_parse_fedex_table_points_header_wins_over_tot_table():
+    # Even a points-plausible Tot table loses to a real points
+    # header when both are on the page.
+    html = (
+        "<table><tr><th>#</th><th>Name</th><th>Tot</th></tr>"
+        "<tr><td>1</td><td>League Leader</td><td>99.5</td></tr></table>"
+        "<table><tr><th>#</th><th>Name</th><th>Pts</th></tr>"
+        "<tr><td>1</td><td>Alumec</td><td>450</td></tr></table>"
+    )
+    assert fedex_cog.parse_fedex_table(html) == [("1", "Alumec", "450")]
+
+
 # --- graphic renderer ---
 
 
@@ -119,6 +204,15 @@ def test_render_handles_blank_points():
     blank = [(rank, name, None) for rank, name, _ in ROWS]
     png = fedex_graphic.render_fedex(blank)
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_render_handles_decimal_points_and_tied_ranks():
+    # League-page rows: decimal points render as-is and "T3" ranks
+    # survive; changing a decimal changes the render.
+    png = fedex_graphic.render_fedex(LEAGUE_ROWS)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    changed = [("1", "G00dkn1ght", "54.8")] + LEAGUE_ROWS[1:]
+    assert fedex_graphic.render_fedex(changed) != png
 
 
 def test_render_truncates_to_top_20():

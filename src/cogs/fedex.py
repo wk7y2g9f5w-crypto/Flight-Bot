@@ -10,12 +10,14 @@ only) forgets this channel's tracked posts, so a fresh
 /post-fedex-leaderboard starts clean — use it after deleting a FedEx
 post by hand.
 
-Data source: FEDEX_URL is a placeholder for now — the user will
-supply a link that directly shows the FedEx leaderboard. Until then
-the fetcher below looks for the first table on the page whose header
-has a points-like column ("Pts", "Points", or "FedEx"). When the real
-link arrives, only FEDEX_URL (and parser tweaks if that page's table
-differs) needs to change. Points are never computed here.
+Data source: FEDEX_URL is the Squabbit league page for ProTour
+Season 2 (supplied by the user 2026-12-26). Its Leaderboard tab is a
+season points table headed "# / Name / Tot", where Tot holds the
+points (decimals included, e.g. 54.7) and ranks may be tied ("T3").
+The parser prefers a table with a points-like header column ("Pts",
+"Points", or "FedEx") and only falls back to the league page's
+#/Name/Tot shape when no points header exists — see
+parse_fedex_table. Points are never computed here.
 """
 
 import hashlib
@@ -33,10 +35,9 @@ from src import db, fedex_graphic
 
 log = logging.getLogger(__name__)
 
-# Squabbit league page for GGAA Season 2 — placeholder data source
-# until the user supplies a link that directly shows the FedEx
-# leaderboard. See the module docstring.
-FEDEX_URL = "https://app.squabbitgolf.com/w/league/Hgd8loKHsZo"
+# Squabbit league page for ProTour Season 2 — its Leaderboard tab is
+# the FedEx Cup points table. See the module docstring.
+FEDEX_URL = "https://app.squabbitgolf.com/w/league/usFIwmsORwD"
 
 POST_CONTENT = "**FedEx Cup — GGAA Season 2 · Top 20**"
 
@@ -95,47 +96,114 @@ class _TableParser(HTMLParser):
             self._cell_text.append(data)
 
 
+def _table_rows(
+    table: list[list[str]], pts_idx: int, name_idx: int
+) -> list[StandingsRow]:
+    """Build (rank, name, points) rows from a table's data rows.
+
+    Rank and points keep the page's own text ("T3", "54.7"); a blank
+    or "-" rank/points cell becomes None.
+    """
+    standings: list[StandingsRow] = []
+    for cells in table[1:]:
+        if len(cells) <= max(pts_idx, name_idx):
+            continue
+        name = cells[name_idx]
+        if not name or name.lower() == "name":
+            continue
+        rank = cells[0]
+        points = cells[pts_idx]
+        standings.append(
+            (
+                None if rank in ("-", "") else rank,
+                name,
+                None if points in ("-", "") else points,
+            )
+        )
+    return standings
+
+
+def _is_points_value(cell: str) -> bool:
+    """Whether a cell can be a league-page points value.
+
+    Points are blank/"-" when not posted yet, else a non-negative
+    number (decimals allowed). Score-shaped values — "E", negatives,
+    "+3" — fail, which keeps tournament Tot columns (scores, not
+    points) from qualifying as a points table.
+    """
+    cell = cell.strip()
+    if cell in ("-", ""):
+        return True
+    if cell.startswith("+"):
+        return False
+    try:
+        return float(cell) >= 0
+    except ValueError:
+        return False
+
+
 def parse_fedex_table(html: str) -> list[StandingsRow]:
     """Parse the first points table of a Squabbit page.
 
     Returns the top 20 rows in the page's order, as (rank, name,
     points) with None for a not-yet-posted points value. Raises
-    ValueError when no table with a points-like header column exists,
-    or when that table has no player rows.
+    ValueError when no points table exists on the page, or when the
+    points table has no player rows.
+
+    A table with a points-like header ("Pts", "Points", "FedEx", ...)
+    always wins. Only when no such table exists does the parser fall
+    back to the league page's shape — a "# / Name / Tot" table whose
+    Tot column holds points — and then only if every Tot value is a
+    plausible points value (see _is_points_value), so a tournament
+    page's score-Tot table never qualifies.
     """
     parser = _TableParser()
     parser.feed(html)
-    for table in parser.tables:
-        if not table:
-            continue
-        header = [cell.lower() for cell in table[0]]
-        pts_idx = None
-        for idx, cell in enumerate(header):
-            if cell in _POINTS_HEADERS:
-                pts_idx = idx
-                break
+    tables = [table for table in parser.tables if table]
+
+    def _column(table: list[list[str]], names: set[str]) -> int | None:
+        for idx, cell in enumerate(table[0]):
+            if cell.lower() in names:
+                return idx
+        return None
+
+    for table in tables:
+        pts_idx = _column(table, _POINTS_HEADERS)
         if pts_idx is None:
             continue
-        name_idx = 1
-        for idx, cell in enumerate(header):
-            if cell == "name":
-                name_idx = idx
-                break
-        standings: list[StandingsRow] = []
+        name_idx = _column(table, {"name"})
+        standings = _table_rows(table, pts_idx, 1 if name_idx is None else name_idx)
+        if not standings:
+            raise ValueError("points table has no player rows")
+        return standings[:MAX_ROWS]
+
+    for table in tables:
+        header = [cell.lower() for cell in table[0]]
+        if "tot" not in header:
+            continue
+        name_idx = _column(table, {"name"})
+        if name_idx is None:
+            continue
+        tot_idx = header.index("tot")
+        # Every player row's Tot value must look like points before
+        # the table is trusted as the league points table.
+        plausible = True
         for cells in table[1:]:
-            if len(cells) <= max(pts_idx, name_idx):
+            if len(cells) <= max(tot_idx, name_idx):
                 continue
             name = cells[name_idx]
             if not name or name.lower() == "name":
                 continue
-            rank = cells[0] if cells[0] else None
-            points = cells[pts_idx]
-            standings.append(
-                (rank, name, None if points in ("-", "") else points)
-            )
+            if not _is_points_value(cells[tot_idx]):
+                plausible = False
+                break
+        if not plausible:
+            continue
+        standings = _table_rows(table, tot_idx, name_idx)
         if not standings:
             raise ValueError("points table has no player rows")
         return standings[:MAX_ROWS]
+
     raise ValueError("no FedEx points table found on the Squabbit page")
 
 
