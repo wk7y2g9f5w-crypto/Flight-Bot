@@ -142,8 +142,10 @@ def _load_rosters(filename: str) -> dict[str, list[str]]:
 # 2026-12-18 correction: SKOL permanently replaces Storey on the
 # Cowboys from Week 3 onward. Week 4 copies Week 3's file, so SKOL
 # carries forward; Week 5 copies Week 4's file, so SKOL and
-# BigDawgMike both carry forward; a future week copies the latest
-# week's file.
+# BigDawgMike both carry forward, plus Cayden's 2026-12-31
+# correction: TBONE replaces Bdog420.2022 on the Cowboys from
+# Week 5 onward. A future week copies the latest week's file,
+# so TBONE carries forward.
 TEAM_ROSTERS = _load_rosters("team_rosters.json")
 TEAM_ROSTERS_WEEK2 = _load_rosters("team_rosters_week2.json")
 TEAM_ROSTERS_WEEK3 = _load_rosters("team_rosters_week3.json")
@@ -160,7 +162,8 @@ TEAM_ROSTERS_WEEK5 = _load_rosters("team_rosters_week5.json")
 # The rosters are per-week too: Week 1's are frozen, Week 2 carries
 # the current teams, Week 3 starts from Week 2 in its own file
 # (plus the SKOL-for-Storey Cowboys swap, Cayden 2026-12-18),
-# Week 4 copies Week 3, and Week 5 copies Week 4.
+# Week 4 copies Week 3, and Week 5 copies Week 4 (plus the
+# TBONE-for-Bdog420.2022 Cowboys swap, Cayden 2026-12-31).
 WEEKS = {
     1: {
         "url": SQUABBIT_URL,

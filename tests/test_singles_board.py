@@ -94,6 +94,33 @@ def test_parse_singles_groups_rostered_players_only():
             assert all(score is None for _, score in players), team
 
 
+def test_parse_singles_week5_cowboys_tbone_not_bdog():
+    # Cayden 2026-12-31: TBONE replaced Bdog420.2022 on the Cowboys
+    # from Week 5 on. Live state when ruled: SKOL -5 and Hulk0331
+    # +13 posted, TBONE still to post — a Bdog420.2022 row counts
+    # for nothing now.
+    page = _page([
+        ("1", "SKOL", "-", "-5", "-5"),
+        ("2", "Hulk0331", "-", "+13", "+13"),
+        ("3", "TBONE", "-", "-", "-"),
+        ("4", "Bdog420.2022", "-", "-4", "-4"),  # off the roster now
+    ])
+    groups = {
+        team: (players, subtotal, posted, penalty)
+        for team, players, subtotal, posted, penalty
+        in leaderboard_cog.parse_singles(
+            page, rosters=leaderboard_cog.TEAM_ROSTERS_WEEK5, penalties={}
+        )
+    }
+    players, subtotal, posted, penalty = groups["Cowboys"]
+    assert players == [
+        ("SKOL", "-5"), ("TBONE", None), ("Hulk0331", "+13"),
+    ]
+    assert subtotal == "+8"
+    assert posted == (2, 3)
+    assert penalty == 0
+
+
 def test_parse_singles_partial_subtotal_counts_posted_only():
     page = _page([
         ("1", "Dislord", "-", "-6", "-6"),

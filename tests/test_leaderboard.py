@@ -1463,17 +1463,34 @@ def test_week5_config_and_rosters():
     assert config["penalties"] == {}
     assert config["rosters"] is leaderboard_cog.TEAM_ROSTERS_WEEK5
     assert config["rosters"] is not leaderboard_cog.TEAM_ROSTERS_WEEK4
-    # Week 5 carries Week 4's rosters forward unchanged — SKOL on
-    # the Cowboys (Cayden 2026-12-18: SKOL permanently replaced
-    # Storey from Week 3 onward) and BigDawgMike on the Packers
-    # (Cayden 2026-12-24: Squabbit lists him as BigDawgMike).
-    assert config["rosters"] == leaderboard_cog.TEAM_ROSTERS_WEEK4
+    # Week 5 carries Week 4's rosters forward — SKOL on the Cowboys
+    # (Cayden 2026-12-18: SKOL permanently replaced Storey from
+    # Week 3 onward) and BigDawgMike on the Packers (Cayden
+    # 2026-12-24: Squabbit lists him as BigDawgMike) — with one
+    # change: Cayden 2026-12-31, TBONE replaces Bdog420.2022 on
+    # the Cowboys from Week 5 onward (Squabbit lists him as
+    # TBONE; Bdog had not posted his Week 5 single). Weeks 1-4
+    # keep Bdog420.2022 (he played those weeks).
+    expected = {
+        team: list(players)
+        for team, players in leaderboard_cog.TEAM_ROSTERS_WEEK4.items()
+    }
+    expected["Cowboys"] = ["SKOL", "TBONE", "Hulk0331"]
+    assert config["rosters"] == expected
     assert config["rosters"]["Cowboys"] == [
+        "SKOL", "TBONE", "Hulk0331",
+    ]
+    assert leaderboard_cog.TEAM_ROSTERS_WEEK4["Cowboys"] == [
         "SKOL", "Bdog420.2022", "Hulk0331",
     ]
     assert config["rosters"]["Packers"] == [
         "Bushido", "gazpotts1035", "BigDawgMike",
     ]
+    assert "Bdog420.2022" not in {
+        player
+        for players in config["rosters"].values()
+        for player in players
+    }
     assert "Storey" not in {
         player
         for players in config["rosters"].values()
@@ -1489,6 +1506,34 @@ def test_week5_config_and_rosters():
         for players in config["rosters"].values()
         for player in players
     }
+
+
+def test_week5_cowboys_count_tbone_not_bdog():
+    # Cayden 2026-12-31: TBONE replaced Bdog420.2022 on the Cowboys
+    # from Week 5 on (Bdog had not posted his Week 5 single, so the
+    # swap covers Week 5). Live state when ruled: SKOL -5 and
+    # Hulk0331 +13 posted, TBONE still to post — the Cowboys sit at
+    # 2/3, and a Bdog420.2022 row counts for nothing now.
+    strokeplay = _team_table([
+        ("1", "SKOL", "-", "-5", "-5"),
+        ("2", "Hulk0331", "-", "+13", "+13"),
+        ("3", "TBONE", "-", "-", "-"),
+        ("4", "Bdog420.2022", "-", "-4", "-4"),
+    ])
+    scramble = _team_table([
+        ("1", "Cowboys", "-9", "-", "-9"),
+    ])
+    page = _format_page(
+        ("scramble-id", "Round 1 Scramble", scramble),
+        ("strokeplay-id", "Strokeplay", strokeplay),
+    )
+    assert leaderboard_cog.parse_team_table(
+        page,
+        rosters=leaderboard_cog.TEAM_ROSTERS_WEEK5,
+        penalties={},
+    ) == [
+        ("Cowboys", "-9", "+8", "-1", (2, 3), 0),
+    ]
 
 
 def test_parse_and_render_week5_page(fixture_html_week5):
