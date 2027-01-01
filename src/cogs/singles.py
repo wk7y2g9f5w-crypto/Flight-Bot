@@ -254,6 +254,7 @@ class SinglesCog(commands.Cog):
             discord.app_commands.Choice(name="Week 3", value=3),
             discord.app_commands.Choice(name="Week 4", value=4),
             discord.app_commands.Choice(name="Week 5", value=5),
+            discord.app_commands.Choice(name="Week 6", value=6),
         ]
     )
     @discord.app_commands.guild_only()

@@ -82,6 +82,19 @@ MATCHUPS_WEEK5 = [
 HEADER_TEXT_WEEK5 = "GGA TEAMS LEAGUE · WEEK 5"
 LEADERBOARD_TITLE_WEEK5 = "ALPINE"
 
+# Week 6 — Buffalo Ridge. Pairings from Cayden's complete 12-week
+# schedule (2026-12-11), with Ravens in place of the Steelers.
+MATCHUPS_WEEK6 = [
+    (("Bears", "GNC NORTH", "CHI"), ("Packers", "GNC NORTH", "GB")),
+    (("Vikings", "GNC NORTH", "MIN"), ("Ravens", "GAC NORTH", "BAL")),
+    (("49ers", "GNC WEST", "SF"), ("Bills", "GAC EAST", "BUF")),
+    (("Rams", "GNC WEST", "LAR"), ("Cowboys", "GNC WEST", "DAL")),
+    (("Dolphins", "GAC EAST", "MIA"), ("Raiders", "GAC EAST", "LV")),
+    (("Browns", "GAC NORTH", "CLE"), ("Colts", "GAC NORTH", "IND")),
+]
+HEADER_TEXT_WEEK6 = "GGA TEAMS LEAGUE · WEEK 6"
+LEADERBOARD_TITLE_WEEK6 = "BUFFALO RIDGE"
+
 # (home, away): (team name, conference, ESPN logo abbreviation).
 MATCHUPS = [
     (("Bears", "GNC NORTH", "CHI"), ("Browns", "GAC NORTH", "CLE")),

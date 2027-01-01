@@ -1211,7 +1211,7 @@ def test_parse_and_render_week3_page(fixture_html_week3):
     assert png != leaderboard_cog.render_graphic(rows, week=2)[0]
 
 
-def test_post_leaderboard_offers_week5():
+def test_post_leaderboard_offers_week6():
     command = leaderboard_cog.LeaderboardCog.post_leaderboard
     assert len(command.description) <= 100
     week = next(p for p in command.parameters if p.name == "week")
@@ -1221,6 +1221,7 @@ def test_post_leaderboard_offers_week5():
         ("Week 3", 3),
         ("Week 4", 4),
         ("Week 5", 5),
+        ("Week 6", 6),
     ]
 
 
@@ -1553,3 +1554,100 @@ def test_parse_and_render_week5_page(fixture_html_week5):
 
     assert Image.open(io.BytesIO(png)).size == (1290, 1613)
     assert png != leaderboard_cog.render_graphic(rows, week=4)[0]
+
+
+# --- Week 6 board ---
+
+
+@pytest.fixture()
+def fixture_html_week6():
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "fixtures", "squabbit_week6.html")) as f:
+        return f.read()
+
+
+def test_week6_matchups_match_complete_schedule():
+    # Cayden's complete 12-week schedule, 2026-12-11. It still
+    # says Steelers, but Cayden confirmed the team changed to the
+    # Ravens, so Week 6 has Vikings vs Ravens.
+    assert [
+        (home[0], away[0])
+        for home, away in leaderboard_graphic.MATCHUPS_WEEK6
+    ] == [
+        ("Bears", "Packers"),
+        ("Vikings", "Ravens"),
+        ("49ers", "Bills"),
+        ("Rams", "Cowboys"),
+        ("Dolphins", "Raiders"),
+        ("Browns", "Colts"),
+    ]
+    teams = [
+        team
+        for home, away in leaderboard_graphic.MATCHUPS_WEEK6
+        for team in (home[0], away[0])
+    ]
+    assert sorted(teams) == sorted(name for name, *_ in ROWS)
+
+
+def test_week6_config_and_rosters():
+    config = leaderboard_cog.WEEKS[6]
+    assert config["url"].endswith("/dH3CcDXlRPq")
+    assert config["url"] == leaderboard_cog.SQUABBIT_URL_WEEK6
+    assert config["matchups"] is leaderboard_graphic.MATCHUPS_WEEK6
+    assert config["header_text"] == "GGA TEAMS LEAGUE · WEEK 6"
+    assert config["graphic_title"] == "BUFFALO RIDGE"
+    assert config["penalties"] == {}
+    assert config["rosters"] is leaderboard_cog.TEAM_ROSTERS_WEEK6
+    assert config["rosters"] is not leaderboard_cog.TEAM_ROSTERS_WEEK5
+    # Week 6 carries Week 5's rosters forward unchanged — TBONE on
+    # the Cowboys (Cayden 2026-12-31: TBONE replaced Bdog420.2022
+    # from Week 5 onward) and BigDawgMike on the Packers (Cayden
+    # 2026-12-24: Squabbit lists him as BigDawgMike).
+    assert config["rosters"] == leaderboard_cog.TEAM_ROSTERS_WEEK5
+    assert config["rosters"]["Cowboys"] == [
+        "SKOL", "TBONE", "Hulk0331",
+    ]
+    assert config["rosters"]["Packers"] == [
+        "Bushido", "gazpotts1035", "BigDawgMike",
+    ]
+    assert "Bdog420.2022" not in {
+        player
+        for players in config["rosters"].values()
+        for player in players
+    }
+    assert "Storey" not in {
+        player
+        for players in config["rosters"].values()
+        for player in players
+    }
+    assert "SandTrap" not in {
+        player
+        for players in config["rosters"].values()
+        for player in players
+    }
+    assert "Mike Roberts" not in {
+        player
+        for players in config["rosters"].values()
+        for player in players
+    }
+
+
+def test_parse_and_render_week6_page(fixture_html_week6):
+    # Live page captured 2027-01-01, before Week 6 starts: all 12
+    # teams present, every score unposted, no penalty. TBONE has
+    # no row on the page yet, so he reads as unposted; the stray
+    # Bdog420.2022 row counts for nothing (he is not rostered).
+    rows = leaderboard_cog.parse_team_table(
+        fixture_html_week6,
+        rosters=leaderboard_cog.TEAM_ROSTERS_WEEK6,
+        penalties={},
+    )
+    assert len(rows) == 12
+    assert {row[0] for row in rows} == {name for name, *_ in ROWS}
+    assert all(row[1:] == (None, None, None, (0, 3), 0) for row in rows)
+    png, _ = leaderboard_cog.render_graphic(rows, week=6)
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    from PIL import Image
+
+    assert Image.open(io.BytesIO(png)).size == (1290, 1613)
+    assert png != leaderboard_cog.render_graphic(rows, week=5)[0]

@@ -121,6 +121,38 @@ def test_parse_singles_week5_cowboys_tbone_not_bdog():
     assert penalty == 0
 
 
+def test_parse_singles_week6_page_tbone_unposted_bdog_ignored():
+    # The real Week 6 page (Buffalo Ridge), captured 2027-01-01
+    # before the week starts: nobody has posted. TBONE has no row
+    # on the page yet, so he reads as unposted; the stray
+    # Bdog420.2022 row counts for nothing (Cayden 2026-12-31: he
+    # is off the Cowboys roster from Week 5 onward).
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "fixtures", "squabbit_week6.html")) as f:
+        page = f.read()
+    groups = {
+        team: (players, subtotal, posted, penalty)
+        for team, players, subtotal, posted, penalty
+        in leaderboard_cog.parse_singles(
+            page, rosters=leaderboard_cog.TEAM_ROSTERS_WEEK6, penalties={}
+        )
+    }
+    assert len(groups) == 12
+    players, subtotal, posted, penalty = groups["Cowboys"]
+    assert players == [
+        ("SKOL", None), ("TBONE", None), ("Hulk0331", None),
+    ]
+    assert subtotal is None and posted == (0, 3) and penalty == 0
+    players, subtotal, posted, penalty = groups["Raiders"]
+    assert players == [
+        ("Alumec", None), ("Azmonsoon", None), ("Gtimes2", None),
+    ]
+    assert subtotal is None and posted == (0, 3) and penalty == 0
+    for team, (players, subtotal, posted, _) in groups.items():
+        assert subtotal is None and posted == (0, 3), team
+        assert all(score is None for _, score in players), team
+
+
 def test_parse_singles_partial_subtotal_counts_posted_only():
     page = _page([
         ("1", "Dislord", "-", "-6", "-6"),
