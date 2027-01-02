@@ -1,6 +1,7 @@
 """Auto-updating Spyglass Open Top 20 leaderboard.
 
-ProTour Season 2, 3 rounds, 2026-12-26 to 2027-01-03. Same system
+ProTour Season 2, 3 rounds, 2026-12-26 to 2027-01-04 (end extended
+from Jan 3 on 2027-01-01 so holiday rounds could finish). Same system
 as the Masters board (src/cogs/masters.py): an admin posts the
 graphic with /post-spyglass-leaderboard, a background loop
 re-renders it from the live Squabbit spectator page every 15
