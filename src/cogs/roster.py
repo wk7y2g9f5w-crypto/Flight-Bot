@@ -14,6 +14,21 @@ from src.expandable_list import COLLAPSED_LIMIT, ExpandableListView
 from src.validation import format_handicap
 
 
+def roster_line(p: dict) -> str:
+    """One roster entry. The first name rides in parentheses after the
+    Discord display name when the member has saved one; profiles saved
+    before the field existed just show the display name."""
+    line = f"**{p['display_name']}**"
+    if p.get("first_name"):
+        line += f" ({p['first_name']})"
+    line += (
+        f" — Golf+ {p['golfplus_username'] or '—'} | "
+        f"{p['available_time'] or '—'} | "
+        f"HCP {format_handicap(p['handicap'])} | {p['preferred_tour']}"
+    )
+    return line
+
+
 class RosterCog(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
@@ -55,12 +70,7 @@ class RosterCog(commands.Cog):
                 ephemeral=True,
             )
             return
-        lines = [
-            f"**{p['display_name']}** — Golf+ {p['golfplus_username'] or '—'} | "
-            f"{p['available_time'] or '—'} | "
-            f"HCP {format_handicap(p['handicap'])} | {p['preferred_tour']}"
-            for p in profiles
-        ]
+        lines = [roster_line(p) for p in profiles]
         view = ExpandableListView(
             title=f"GGA member roster ({len(profiles)} saved)",
             lines=lines,

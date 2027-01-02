@@ -65,6 +65,7 @@ def test_all_cogs_load_and_register_commands():
 
 def test_profile_modal_prefills_existing_values():
     existing = {
+        "first_name": "Cayden",
         "golfplus_username": "Alumec",
         "timezone": "America/Denver",
         "avail_days": "Weeknights",
@@ -75,9 +76,10 @@ def test_profile_modal_prefills_existing_values():
         "preferred_tour": "Accessible",
     }
     modal = profiles_cog.ProfileModal(tour="Accessible", existing=existing)
-    assert len(modal.children) == 4
+    assert len(modal.children) == 5
     values = {child.label: child.default for child in modal.children}
     assert "Timezone" not in values
+    assert values["First Name"] == "Cayden"
     assert values["Golf+ Username"] == "Alumec"
     assert values["Days you usually play"] == "Weeknights"
     # Saved in Denver time (6pm-9pm MST) — prefilled converted to Eastern.

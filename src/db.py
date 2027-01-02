@@ -12,6 +12,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS member_profiles(
   discord_id INTEGER PRIMARY KEY,
   display_name TEXT NOT NULL,
+  first_name TEXT NOT NULL DEFAULT '',
   golfplus_username TEXT NOT NULL DEFAULT '',
   timezone TEXT NOT NULL DEFAULT '',
   available_time TEXT NOT NULL DEFAULT '',
@@ -146,6 +147,14 @@ async def init_db(path: str) -> None:
                 "ALTER TABLE member_profiles "
                 "ADD COLUMN golfplus_username TEXT NOT NULL DEFAULT ''"
             )
+        # Databases created before the First Name field existed get
+        # the column added instead of being rebuilt; existing profiles
+        # keep an empty first name until the member re-saves.
+        if "first_name" not in columns:
+            await conn.execute(
+                "ALTER TABLE member_profiles "
+                "ADD COLUMN first_name TEXT NOT NULL DEFAULT ''"
+            )
         # Databases created before structured playing times existed get
         # the new columns added instead of being rebuilt. Old profiles
         # keep their free-text available_time; the new columns are NULL
@@ -216,6 +225,7 @@ def _row_to_profile(row: aiosqlite.Row) -> dict:
     return {
         "discord_id": row["discord_id"],
         "display_name": row["display_name"],
+        "first_name": row["first_name"],
         "golfplus_username": row["golfplus_username"],
         "timezone": row["timezone"],
         "available_time": row["available_time"],
@@ -238,6 +248,7 @@ async def upsert_profile(
     handicap,
     preferred_tour: str,
     golfplus_username: str = "",
+    first_name: str = "",
     avail_days: str = "",
     avail_start_min=None,
     avail_end_min=None,
@@ -256,12 +267,13 @@ async def upsert_profile(
     async with aiosqlite.connect(path) as conn:
         await conn.execute(
             """INSERT INTO member_profiles
-                 (discord_id, display_name, golfplus_username, timezone,
-                  available_time, avail_days, avail_start_min, avail_end_min,
-                  handicap, preferred_tour, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 (discord_id, display_name, first_name, golfplus_username,
+                  timezone, available_time, avail_days, avail_start_min,
+                  avail_end_min, handicap, preferred_tour, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(discord_id) DO UPDATE SET
                  display_name = excluded.display_name,
+                 first_name = excluded.first_name,
                  golfplus_username = excluded.golfplus_username,
                  timezone = excluded.timezone,
                  available_time = excluded.available_time,
@@ -274,6 +286,7 @@ async def upsert_profile(
             (
                 discord_id,
                 display_name,
+                first_name,
                 golfplus_username,
                 timezone,
                 available_time,

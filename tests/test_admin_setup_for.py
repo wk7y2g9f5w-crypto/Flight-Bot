@@ -77,6 +77,7 @@ def test_profile_modal_submit_saves_under_target(db_path, monkeypatch):
     modal = profiles_cog.ProfileModal(
         tour="ProTour", existing=None, target=_FakeMember()
     )
+    modal.first_name_input._value = "Ben"
     modal.username_input._value = "BenG"
     modal.days_input._value = "Weekends"
     modal.window_input._value = "10am-1pm"
@@ -86,6 +87,7 @@ def test_profile_modal_submit_saves_under_target(db_path, monkeypatch):
     profile = run(db.get_profile(db_path, 999))
     assert profile is not None
     assert profile["display_name"] == "Ben"
+    assert profile["first_name"] == "Ben"
     assert profile["golfplus_username"] == "BenG"
     assert profile["available_time"] == "Weekends 10am–1pm ET"
     assert profile["handicap"] == 12.0
@@ -100,6 +102,7 @@ def test_profile_modal_submit_for_target_names_them(db_path, monkeypatch):
     modal = profiles_cog.ProfileModal(
         tour="Accessible", existing=None, target=_FakeMember()
     )
+    modal.first_name_input._value = "Ben"
     modal.username_input._value = ""
     modal.days_input._value = "Weeknights"
     modal.window_input._value = "6pm-9pm"

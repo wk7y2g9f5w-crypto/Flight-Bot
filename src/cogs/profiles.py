@@ -1,7 +1,7 @@
-"""/profile — each member records their Golf+ username, playing time
-(in Eastern Time), Golf+ handicap, and preferred tour. Re-running the
-command updates the profile: the form is pre-filled with the member's
-current values.
+"""/profile — each member records their first name, Golf+ username,
+playing time (in Eastern Time), Golf+ handicap, and preferred tour.
+Re-running the command updates the profile: the form is pre-filled
+with the member's current values.
 
 Flow (a Discord modal can only hold text inputs, so the tour picker is a
 separate step): /profile sends an ephemeral message with a tour select and
@@ -21,8 +21,9 @@ Eastern once for the prefill, so nobody's playing time silently shifts.
 
 Playing time is structured, not free text: the member enters the days
 they usually play and a start–end window in Eastern Time. A modal holds
-at most five text inputs, so the form is full — nothing else can be added
-without dropping a field.
+at most five text inputs, and the form uses all five (first name, Golf+
+username, days, window, handicap) — nothing else can be added without
+dropping a field.
 """
 import discord
 from discord import app_commands
@@ -62,6 +63,13 @@ class ProfileModal(discord.ui.Modal):
         super().__init__(title=title)
         self.tour = tour
         self.target = target
+        self.first_name_input = discord.ui.TextInput(
+            label="First Name",
+            placeholder="e.g. Cayden",
+            default=(existing or {}).get("first_name", ""),
+            required=True,
+            max_length=32,
+        )
         self.username_input = discord.ui.TextInput(
             label="Golf+ Username",
             placeholder="e.g. Alumec",
@@ -91,6 +99,7 @@ class ProfileModal(discord.ui.Modal):
             required=True,
             max_length=16,
         )
+        self.add_item(self.first_name_input)
         self.add_item(self.username_input)
         self.add_item(self.days_input)
         self.add_item(self.window_input)
@@ -98,6 +107,11 @@ class ProfileModal(discord.ui.Modal):
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         try:
+            first_name = self.first_name_input.value.strip()
+            if not first_name:
+                raise ValueError(
+                    "First name is empty — enter your first name."
+                )
             handicap = parse_handicap(self.handicap_input.value)
             days = self.days_input.value.strip()
             if not days:
@@ -122,6 +136,7 @@ class ProfileModal(discord.ui.Modal):
             config.DB_PATH,
             discord_id=member_id,
             display_name=member_name,
+            first_name=first_name,
             golfplus_username=self.username_input.value.strip(),
             timezone="",
             available_time=eastern_display,
@@ -144,6 +159,11 @@ class ProfileModal(discord.ui.Modal):
                 else "Run /profile anytime to update it."
             ),
             colour=discord.Colour.green(),
+        )
+        embed.add_field(
+            name="First Name",
+            value=first_name,
+            inline=False,
         )
         embed.add_field(
             name="Golf+ Username",
@@ -206,7 +226,7 @@ class ProfileSetupView(discord.ui.View):
         self.add_item(TourSelect(current))
 
     @discord.ui.button(
-        label="Enter username, playing time & handicap",
+        label="Enter first name, username, playing time & handicap",
         style=discord.ButtonStyle.primary,
     )
     async def open_modal(
@@ -318,7 +338,7 @@ class ProfilesCog(commands.Cog):
 
     @app_commands.command(
         name="profile",
-        description="Set or update your Golf+ username, playing time (Eastern Time), handicap, and tour.",
+        description="Set or update your first name, Golf+ username, playing time, handicap, and tour.",
     )
     async def profile(self, interaction: discord.Interaction) -> None:
         await send_profile_setup(interaction)
@@ -370,9 +390,10 @@ class ProfilesCog(commands.Cog):
         embed = discord.Embed(
             title="Set up your GGA profile",
             description=(
-                "Tap the button below and fill in your Golf+ username, "
-                "playing time (Eastern Time), handicap, and preferred tour. "
-                "It takes about a minute, and you can update it anytime."
+                "Tap the button below and fill in your first name, Golf+ "
+                "username, playing time (Eastern Time), handicap, and "
+                "preferred tour. It takes about a minute, and you can "
+                "update it anytime."
             ),
             colour=discord.Colour.green(),
         )
